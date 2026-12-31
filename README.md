@@ -1,6 +1,6 @@
 # RootPath
 
-Learn Linux in the browser. The task is on the left and a real shell is on the right. It starts with sizing up an unknown server and ends with kernel settings, firewalls and broken servers to repair: 13 levels, 114 exercises.
+Learn Linux in the browser. The task is on the left and a real shell is on the right. It starts with sizing up an unknown server and ends with kernel settings, firewalls and broken servers to repair: 13 levels, 117 exercises.
 
 ## Run it on the laptop
 
@@ -97,9 +97,11 @@ Instead of `check`, or as well as it:
 - `ran = 'regex'` needs a matching command that succeeded. `any_exit = true` also accepts failed ones.
 - `answer = "command"` compares what you type in the box with each line the command prints.
 - `accept = ["a", "b"]` is a fixed list of right answers.
+- `tools = ["ls -l FILE"]` lists the commands to reach for, shown under the task.
+- `replies = { "wrong answer" = "..." }` answers likely mistakes with something more useful than "no".
 - `goals = [{ text = "...", check = "..." }]` is a list of objectives. Each has its own check and ticks off by itself.
 
-A level has a `track`, the heading it appears under on the course page. A lesson with `optional = true` is never suggested as the next step.
+A lesson can have its own `setup`, which runs before the one of each exercise in it. A level has a `track`, the heading it appears under on the course page. A lesson with `optional = true` is never suggested as the next step.
 
 Then test it on a separate machine, by exercise or level id. With no ids it plays the whole course.
 

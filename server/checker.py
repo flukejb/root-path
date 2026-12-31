@@ -31,6 +31,14 @@ def normal(text):
     return " ".join(text.split()).casefold()
 
 
+def reply(ex, answer):
+    """What to say about a wrong answer. `replies` covers likely mistakes, by last path part or full text."""
+    replies = {normal(key): text for key, text in ex.get("replies", {}).items()}
+    given = normal(answer).rstrip("/").removesuffix(".service")
+    return (replies.get(given) or replies.get(given.rsplit("/", 1)[-1])
+            or "That's not it. Check what the terminal shows and try again.")
+
+
 async def check(lab, ex, answer=None):
     """Return (passed, message, goals), where goals says which objectives are met."""
     goals = ex.get("goals", [])
@@ -55,7 +63,7 @@ async def check(lab, ex, answer=None):
     if wants_answer(ex):
         good = [normal(a) for a in ex.get("accept", []) + expected.splitlines() if a.strip()]
         if normal(answer) not in good:
-            return False, "That's not the answer the machine gives. Look again and retry.", met
+            return False, reply(ex, answer), met
     if "ran" in ex and not matched(ex, history):
         return False, message.strip() or "The command this exercise asks for hasn't been run successfully yet.", met
     if code:

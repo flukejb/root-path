@@ -18,6 +18,7 @@ A **process** is a running program. Each has a number (its **PID**), a parent an
 id = "pid-one"
 title = "The first process"
 prompt = "PID 1 is started by the kernel, and everything else descends from it. What is the **name** of the program running as PID 1?"
+tools = ["ps -p PID"]
 hints = ["`ps` can show a single PID with `-p`.", "`ps -p 1`, and look under CMD."]
 answer = "cat /proc/1/comm; echo init"
 solution = "ps -p 1 -o comm"
@@ -109,6 +110,7 @@ explain = "Niceness runs from -20 (greedy) to 19 (yields to everyone). Only root
 id = "lsof-deleted"
 title = "The disk that stays full"
 prompt = "Something deleted a log file, but a running process still has it open, so the space isn't freed. Find the **name of the process**. The tool that lists open files can filter on link count."
+tools = ["sudo lsof +L1"]
 hints = ["A deleted file has a link count of 0, which is below 1. Look for `+L` in `man lsof`.", "Run `sudo lsof +L1` and look at the COMMAND column and the paths under `/var/tmp`."]
 setup = '''pgrep -x loghog >/dev/null || systemd-run -q --expand-environment=no --unit=loghog-$RANDOM perl -e '$0="loghog"; open(F,">","/var/tmp/big.log"); syswrite(F,"x" x 3000000); unlink("/var/tmp/big.log"); sleep 100000 while 1'; sleep 0.4'''
 answer = "echo loghog"

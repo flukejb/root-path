@@ -7,7 +7,7 @@ from .config import CONTENT_DIR
 SLUG = re.compile(r"^[a-z0-9-]+$")
 EXERCISE_KEYS = {
     "id", "title", "prompt", "hints", "setup", "ran", "any_exit", "check",
-    "answer", "accept", "goals", "solution", "explain",
+    "answer", "accept", "replies", "goals", "tools", "solution", "explain",
 }
 
 
@@ -22,6 +22,8 @@ def load(directory=CONTENT_DIR):
             level = tomllib.load(fh)
         for lesson in level["lessons"]:
             for ex in lesson["exercises"]:
+                if "setup" in lesson:  # shared by the whole lesson, runs first
+                    ex["setup"] = lesson["setup"] + ex.get("setup", "")
                 where = f"{path.name}: {ex.get('id')}"
                 if unknown := set(ex) - EXERCISE_KEYS:
                     raise CourseError(f"{where}: unknown keys {sorted(unknown)}")
@@ -65,7 +67,7 @@ def public(levels):
                     "exercises": [
                         {
                             "id": ex["id"], "title": ex["title"], "prompt": ex["prompt"].strip(),
-                            "hints": ex.get("hints", []), "answer": wants_answer(ex),
+                            "hints": ex.get("hints", []), "tools": ex.get("tools", []), "answer": wants_answer(ex),
                             "goals": [goal["text"] for goal in ex.get("goals", [])],
                         }
                         for ex in ls["exercises"]

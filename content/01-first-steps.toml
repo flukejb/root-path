@@ -1,53 +1,124 @@
 id = "first-steps"
 title = "Find your way around"
-summary = "Size up a server you have never seen, find what changed, and look things up without leaving the terminal."
+summary = "Get a broken service back on a server you have never seen, follow paths and links, and look things up without leaving the terminal."
 track = "Shell essentials"
 
 [[lessons]]
 id = "recon"
-title = "A server you have never seen"
+title = "Incident: the shop is down"
 intro = '''
-You have a shell on a machine nobody documented. These commands answer most of the first questions:
+One server, one outage, three steps. Tools that help, in the order you usually need them:
 
-- `hostname` and `uname -r` give the machine name and the kernel release
-- `cat /etc/os-release` says which Linux it is
-- `id` shows your user and groups, which decide what you may do
-- `ls -l` lists a folder with details. `-a` includes hidden names, which start with a dot, and `-t` puts the newest first
-
-`command > file` saves output to a file, replacing it. `command >> file` adds to the end.
+- `systemctl --failed` lists services that stopped with an error. `systemctl status NAME` shows one of them.
+- `ss -ltn` shows which ports something is listening on
+- `systemctl cat NAME` prints the service's definition: what it runs, as which user, and which files it reads settings from
+- `sudo journalctl -u NAME -n 20` prints the last 20 lines the service logged. Leave a scrolling view with `q`.
+- `grep -r WORD FOLDER` finds where something is mentioned
 '''
+setup = '''
+systemctl stop shop-api report-mailer 2>/dev/null; systemctl disable -q shop-api 2>/dev/null; systemctl reset-failed shop-api report-mailer 2>/dev/null
+rm -rf /etc/shop /srv/shop /opt/shop; mkdir -p /etc/shop/conf.d /srv/shop/data /opt/shop
+echo '[{"sku":"A-100","name":"Rack rails"},{"sku":"B-200","name":"Patch panel"},{"sku":"C-300","name":"Console cable"}]' > /srv/shop/data/catalog.json
+cat > /opt/shop/server.py <<'PY'
+import http.server, os, sys
+port, workers = int(os.environ["SHOP_PORT"]), os.environ.get("SHOP_WORKERS", "2")
+path = os.path.join(os.environ["SHOP_DATA"], "catalog.json")
+print(f"shop-api starting, workers={workers}", flush=True)
+try:
+    catalog = open(path, "rb").read()
+except OSError as err:
+    sys.exit(f"FATAL cannot load catalog {path}: {err.strerror}")
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = {"/health": b"ok\n", "/products": catalog}.get(self.path)
+        self.send_response(200 if body else 404)
+        self.end_headers()
+        self.wfile.write(body or b"not found\n")
+http.server.ThreadingHTTPServer(("", port), Handler).serve_forever()
+PY
+printf 'SHOP_PORT=8088\nSHOP_DATA=/srv/shop/data\n' > /etc/shop/shop.env
+printf 'SHOP_CACHE_TTL=300\n' > /etc/shop/conf.d/10-cache.env
+printf '# performance tuning\nSHOP_WORKERS=8\nSHOP_DATA=/srv/shop/date\n' > /etc/shop/conf.d/50-tuning.env
+printf 'SHOP_LOG_LEVEL=info\n' > /etc/shop/conf.d/90-logging.env
+touch -d '40 days ago' /etc/shop/shop.env /etc/shop/conf.d/10-cache.env
+touch -d '9 hours ago' /etc/shop/conf.d/50-tuning.env; touch -d '7 hours ago' /etc/shop/conf.d/90-logging.env
+cat > /etc/systemd/system/shop-api.service <<'UNIT'
+[Unit]
+Description=Shop API
+
+[Service]
+User=www-data
+EnvironmentFile=/etc/shop/shop.env
+EnvironmentFile=/etc/shop/conf.d/10-cache.env
+EnvironmentFile=/etc/shop/conf.d/50-tuning.env
+EnvironmentFile=/etc/shop/conf.d/90-logging.env
+ExecStart=/usr/bin/python3 /opt/shop/server.py
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /etc/systemd/system/report-mailer.service <<'UNIT'
+[Unit]
+Description=Weekly report mailer
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo "mail relay 10.4.9.25:25 timed out, will retry next week" >&2; exit 1'
+UNIT
+systemctl daemon-reload; systemctl start report-mailer 2>/dev/null; systemctl start shop-api
+for _ in {1..30}; do systemctl is-failed -q shop-api && break; sleep 0.1; done
+'''
+
 [[lessons.exercises]]
-id = "handover-notes"
-title = "Write the handover notes"
-prompt = "You have inherited this server with no documentation. Start the notes yourself: collect the facts below into `~/handover.txt`, using command output and not typing them by hand."
-hints = ["`>` creates the file from the first command. Use `>>` for the others, or you lose what you had.", "`hostname > ~/handover.txt`, then `uname -r >> ~/handover.txt`", "`grep PRETTY_NAME /etc/os-release >> ~/handover.txt`"]
-setup = "rm -f $H/handover.txt"
+id = "incident-triage"
+title = "Triage: what is actually broken?"
+prompt = '''
+It's 07:10 and the online shop is down. Clients get **connection refused** on port **8088** of this server, and you have never logged in to it before.
+
+Which **service** should be answering on that port? More than one thing is broken here, so make sure you have the right one.
+
+Only look for now. Fixing it comes after you know the cause.
+'''
+tools = ["systemctl --failed", "systemctl cat NAME", "grep -r WORD /etc/shop"]
+hints = ["Connection refused usually means nothing is listening. `ss -ltn` confirms it.", "`systemctl --failed` shows two services. `systemctl cat NAME` shows what each one runs and where its settings are.", "`grep -r 8088 /etc/shop`, and see which service reads that file."]
+accept = ["shop-api", "shop-api.service"]
+replies = { "report-mailer" = "That one has failed too, but it only sends a weekly report. It has nothing to do with port 8088." }
+solution = "systemctl --failed --no-pager\nsystemctl cat shop-api --no-pager\ngrep -r 8088 /etc/shop"
+explain = "Refused means the machine answered and nothing was listening. A **timeout** would point at a security group, a NACL or a firewall instead. The mailer was an old, unrelated failure. Real servers are full of those."
+
+[[lessons.exercises]]
+id = "incident-cause"
+title = "Root cause: why does it die?"
+prompt = '''
+`shop-api` won't stay up. The late shift says they "only did some tuning, nothing that could break it".
+
+Find out why the service dies, then trace it to the **file** that contains the bad setting. What is that file's full path?
+'''
+tools = ["sudo journalctl -u shop-api -n 20", "ls /srv/shop", "grep -r SHOP_DATA /etc/shop"]
+hints = ["The service logged exactly what it couldn't open: `sudo journalctl -u shop-api -n 20`.", "Look closely at the path in the error, and compare it with `ls /srv/shop`.", "`systemctl cat shop-api` lists the settings files. When two of them set the same thing, the later one wins. `grep -r SHOP_DATA /etc/shop` shows where it's set."]
+accept = ["/etc/shop/conf.d/50-tuning.env", "50-tuning.env", "conf.d/50-tuning.env"]
+replies = { "shop.env" = "That file sets the folder correctly. A file that is read after it changes the value.", "90-logging.env" = "It was changed most recently, but look inside: it only sets the log level.", "catalog.json" = "That's the file it failed to open. Which settings file sends it to that folder?", "date" = "That's the wrong folder. Which settings file sends the service there?" }
+solution = "sudo journalctl -u shop-api -n 5 --no-pager\nls /srv/shop\ngrep -r SHOP_DATA /etc/shop"
+explain = "The log named the symptom and `grep` found the source. The file with the newest date was innocent, so a recent change is a lead, not proof."
+
+[[lessons.exercises]]
+id = "incident-fix"
+title = "Fix it, and prove it"
+prompt = '''
+`/etc/shop/conf.d/50-tuning.env` sends the service to `/srv/shop/date`, but the folder is called `data`.
+
+Bring the shop back. Correct the setting itself, without a workaround, and keep the tuning. This server also gets patched and **rebooted tonight**.
+'''
+tools = ["sudo nano FILE", "sudo systemctl restart NAME", "curl URL", "sudo systemctl enable NAME"]
+hints = ["Open the file with `sudo nano /etc/shop/conf.d/50-tuning.env`, change `date` to `data`, save with Ctrl+O and Enter, and leave with Ctrl+X.", "The service reads its settings when it starts: `sudo systemctl restart shop-api`. Then test it with `curl localhost:8088/products`.", "`sudo systemctl enable shop-api` makes it start at boot."]
 goals = [
-  { text = "The hostname is in the file", check = 'grep -qw "$(hostname)" $H/handover.txt' },
-  { text = "The kernel release is in the file", check = 'grep -qF "$(uname -r)" $H/handover.txt' },
-  { text = "The full name of the Linux distribution is in the file", check = '. /etc/os-release; grep -qF "$PRETTY_NAME" $H/handover.txt' },
+  { text = "The bad setting is corrected, and `SHOP_WORKERS=8` is still in the file", check = "f=/etc/shop/conf.d/50-tuning.env; grep -qx SHOP_WORKERS=8 $f && ! grep -q '^SHOP_DATA=.*/date' $f && [ ! -e /srv/shop/date ]" },
+  { text = "`shop-api` is running", check = "systemctl is-active -q shop-api" },
+  { text = "`http://localhost:8088/products` returns the catalog", check = "curl -fsm 3 http://localhost:8088/products | grep -q 'Patch panel'" },
+  { text = "It will start by itself after tonight's reboot", check = "systemctl is-enabled -q shop-api" },
 ]
-solution = "hostname > ~/handover.txt\nuname -r >> ~/handover.txt\ngrep PRETTY_NAME /etc/os-release >> ~/handover.txt"
-explain = "Those three facts decide which packages, guides and bug reports apply to a machine. `hostnamectl` shows most of them on one screen."
-
-[[lessons.exercises]]
-id = "admin-group"
-title = "Where does your admin access come from?"
-prompt = "You can run commands as root here, but nobody gave your account that right directly. It comes from one of your **groups**. Which one?"
-hints = ["`id` lists your groups. `sudo -l` shows what you may run.", "On Ubuntu, the file `/etc/sudoers` gives full rights to a group named after the command itself."]
-accept = ["sudo", "%sudo"]
-solution = "id\nsudo grep '^%' /etc/sudoers"
-explain = "Debian and Ubuntu use the group `sudo`, Red Hat and Amazon Linux use `wheel`. It works like Domain Admins: when you audit a server, look at who is in that group."
-
-[[lessons.exercises]]
-id = "what-changed"
-title = "What changed last night?"
-prompt = "The site went down and everybody says they touched nothing. One file in `~/site-config` was changed after all the others. What is it called?"
-hints = ["`ls` can sort by time.", "Is `ls` showing you every file? Names that start with a dot are hidden.", "`ls -lat ~/site-config`"]
-setup = '''rm -rf $H/site-config; mkdir $H/site-config; cd $H/site-config; n=40; for f in app.conf cache.conf db.conf routes.conf tls.conf workers.conf .htaccess; do echo "# $f" > $f; touch -d "$n days ago" $f; n=$((n-4)); done; echo "DB_HOST=10.0.9.9" > .env; touch -d "9 hours ago" .env; chown -R student: .'''
-answer = "echo .env; echo /home/student/site-config/.env; echo '~/site-config/.env'"
-solution = "ls -lat ~/site-config"
-explain = "Application settings and passwords often sit in dot files, which plain `ls` leaves out. `ls -lat` is a good first command in any folder that has just broken."
+solution = "sudo sed -i 's/date/data/' /etc/shop/conf.d/50-tuning.env\nsudo systemctl restart shop-api\nsudo systemctl enable shop-api\ncurl localhost:8088/products"
+explain = "Running now and starting at boot are two separate things, and a service that was started by hand often has only the first. For the write-up: a typo in an override file, which a health check after the change would have caught."
 
 [[lessons]]
 id = "following-paths"
@@ -61,6 +132,7 @@ intro = '''
 id = "link-chain"
 title = "Follow it to the end"
 prompt = "A colleague tells you to edit `~/live.conf`. It is a link to a link to a link. What is the full path of the **real file** at the end?"
+tools = ["ls -l FILE", "readlink -f FILE"]
 hints = ["`ls -l ~/live.conf` shows only the first step.", "`readlink -f ~/live.conf`"]
 setup = '''rm -rf $H/live.conf /srv/conf; mkdir -p /srv/conf/{releases/2026-03,shared}; echo "workers=8" > /srv/conf/releases/2026-03/app.conf; ln -s /srv/conf/shared/app.conf $H/live.conf; ln -s ../current/app.conf /srv/conf/shared/app.conf; ln -s releases/2026-03 /srv/conf/current'''
 answer = "readlink -f $H/live.conf"
@@ -71,6 +143,7 @@ explain = "Ubuntu uses chains like this itself: `/etc/alternatives` decides whic
 id = "wrong-version"
 title = "The wrong version keeps running"
 prompt = "Version 2 of `lab-backup` was installed yesterday, but typing `lab-backup` still prints version 1. There are two copies on this machine. Run **version 2** once, without changing or deleting anything."
+tools = ["type -a NAME"]
 hints = ["`type -a lab-backup` lists every copy the shell can find, in the order it looks.", "Give the full path of a program and the shell skips the search."]
 setup = '''printf '#!/bin/bash\necho "lab-backup version 1"\n' > /usr/local/bin/lab-backup; printf '#!/bin/bash\necho "lab-backup version 2"\n' > /usr/bin/lab-backup; chmod 755 /usr/local/bin/lab-backup /usr/bin/lab-backup'''
 ran = '^/(usr/)?bin/lab-backup$'
@@ -93,6 +166,7 @@ Servers often have no browser and no internet. The answers are already installed
 id = "find-the-tool"
 title = "Which tool does this?"
 prompt = "A disk won't unmount because some **process** is still **using** files on it. One command on this machine finds the culprit, but you don't know its name. Search the manual summaries. What is the command called?"
+tools = ["man -k \"some words\""]
 hints = ["`man -k` searches for the words you give it. Try the words in bold in the task.", "Put quotes around a search of more than one word: `man -k 'processes using'`"]
 accept = ["fuser", "fuser(1)", "fuser (1)"]
 solution = "man -k 'processes using'"
@@ -178,3 +252,27 @@ hints = ["You need two options: `-l` for long and `-a` for all.", "Options can b
 ran = '^ls\s+(?=.*-\w*l)(?=.*(-\w*[aA]|--all|--almost-all))'
 solution = "ls -la ~"
 explain = "Each line shows permissions, link count, owner, group, size, time and name. The first character is the type: `d` for a folder, `-` for a file, `l` for a link."
+
+[[lessons.exercises]]
+id = "handover-notes"
+title = "Write the handover notes"
+prompt = "You have inherited this server with no documentation. Start the notes yourself: collect the facts below into `~/handover.txt`, using command output and not typing them by hand."
+hints = ["`>` creates the file from the first command. Use `>>` for the others, or you lose what you had.", "`hostname > ~/handover.txt`, then `uname -r >> ~/handover.txt`", "`grep PRETTY_NAME /etc/os-release >> ~/handover.txt`"]
+setup = "rm -f $H/handover.txt"
+goals = [
+  { text = "The hostname is in the file", check = 'grep -qw "$(hostname)" $H/handover.txt' },
+  { text = "The kernel release is in the file", check = 'grep -qF "$(uname -r)" $H/handover.txt' },
+  { text = "The full name of the Linux distribution is in the file", check = '. /etc/os-release; grep -qF "$PRETTY_NAME" $H/handover.txt' },
+]
+solution = "hostname > ~/handover.txt\nuname -r >> ~/handover.txt\ngrep PRETTY_NAME /etc/os-release >> ~/handover.txt"
+explain = "Those three facts decide which packages, guides and bug reports apply to a machine. `hostnamectl` shows most of them on one screen."
+
+[[lessons.exercises]]
+id = "what-changed"
+title = "What changed last night?"
+prompt = "The site went down and everybody says they touched nothing. One file in `~/site-config` was changed after all the others. What is it called?"
+hints = ["`ls` can sort by time.", "Is `ls` showing you every file? Names that start with a dot are hidden.", "`ls -lat ~/site-config`"]
+setup = '''rm -rf $H/site-config; mkdir $H/site-config; cd $H/site-config; n=40; for f in app.conf cache.conf db.conf routes.conf tls.conf workers.conf .htaccess; do echo "# $f" > $f; touch -d "$n days ago" $f; n=$((n-4)); done; echo "DB_HOST=10.0.9.9" > .env; touch -d "9 hours ago" .env; chown -R student: .'''
+answer = "echo .env; echo /home/student/site-config/.env; echo '~/site-config/.env'"
+solution = "ls -lat ~/site-config"
+explain = "Application settings and passwords often sit in dot files, which plain `ls` leaves out. `ls -lat` is a good first command in any folder that has just broken."

@@ -17,6 +17,7 @@ intro = '''
 id = "log-window"
 title = "Cut out the incident"
 prompt = "Support asks for the part of `~/server.log` around an incident: lines **180 to 195**, no more and no less. Save them to `~/incident.log`."
+tools = ["sed -n '10,20p' FILE", "command > FILE"]
 hints = ["`sed -n 'FROM,TOp' FILE` prints a range.", "`>` saves the output to a file.", "`sed -n '180,195p' ~/server.log > ~/incident.log`"]
 setup = '''rm -f $H/incident.log; for i in $(seq 1 400); do printf '2026-01-10 10:%02d:%02d request %s ok\n' $((i/60)) $((i%60)) $i; done > $H/server.log; chown student: $H/server.log'''
 check = '''[ -s $H/incident.log ] || { echo "~/incident.log is missing or empty."; exit 1; }
@@ -28,6 +29,7 @@ explain = "`head -195 | tail -16` gives the same lines. `sed` has the advantage 
 id = "config-drift"
 title = "It works in QA"
 prompt = "The same release works in QA and fails in prod. The folders `~/env/qa` and `~/env/prod` should be identical, but **one setting** has a different value. What is the setting called?"
+tools = ["diff -r FOLDER1 FOLDER2"]
 hints = ["`diff` can compare folders too.", "`diff -r ~/env/qa ~/env/prod`"]
 setup = '''rm -rf $H/env; mkdir -p $H/env/qa/{web,db,cache}; cd $H/env/qa; printf 'listen=443\nworkers=8\nkeepalive=65\n' > web/site.conf; printf 'host=db.internal\npool_size=20\nssl_mode=require\ntimeout=30\n' > db/client.conf; printf 'ttl=300\nmax_mb=512\n' > cache/main.conf; cp -r $H/env/qa $H/env/prod; sed -i 's/ssl_mode=require/ssl_mode=disable/' $H/env/prod/db/client.conf; chown -R student: $H/env'''
 answer = "echo ssl_mode"
@@ -38,10 +40,11 @@ explain = "Lines with `<` come from the first folder and lines with `>` from the
 id = "first-failure"
 title = "When did it start?"
 prompt = "`~/api.log` is full of errors, but the later ones are only fallout. At what **time** was the very first `ERROR` logged? Type it as it appears in the log."
-hints = ["`grep ERROR` prints all of them. You want just the first.", "`grep -m 1` stops after one match. Piping into `head -1` works too.", "`grep -m 1 ERROR ~/api.log`"]
+tools = ["grep WORD FILE", "head -1"]
+hints = ["`grep ERROR ~/api.log` prints all of them. You want just the first.", "`| head -1` keeps only the first line of what comes before it.", "`grep ERROR ~/api.log | head -1`"]
 setup = '''for i in $(seq 1 600); do t=$(printf '%02d:%02d:%02d' $((8+i/300)) $((i/5%60)) $((i%5*12))); if ((i==287)); then echo "$t ERROR db connection refused"; elif ((i>287 && i%3==0)); then echo "$t ERROR upstream timeout id=$i"; elif ((i%9==0)); then echo "$t WARN slow query, no ERROR yet id=$i" | sed 's/, no ERROR yet//'; else echo "$t INFO ok id=$i"; fi; done > $H/api.log; chown student: $H/api.log'''
 answer = "grep -m 1 ERROR $H/api.log | cut -d' ' -f1"
-solution = "grep -m 1 ERROR ~/api.log"
+solution = "grep ERROR ~/api.log | head -1"
 explain = "The first error is usually the cause, and the hundreds after it are consequences. Find the start of an incident before you read the end of the log."
 
 [[lessons]]
@@ -61,6 +64,7 @@ In a pattern, `^` is the start of a line and `$` is the end.
 id = "grep-context"
 title = "The line before the crash"
 prompt = "A service wrote one `FATAL` line to `~/worker.log` and died. That line doesn't say why, but the line **just before it** names the job it was working on. What is the job number?"
+tools = ["grep -B 1 WORD FILE"]
 hints = ["`grep` can print lines before a match.", "`grep -B 1 FATAL ~/worker.log`"]
 setup = '''for i in $(seq 1 350); do echo "INFO starting job=$((40000+i*7))"; ((i==219)) && echo "FATAL out of memory, exiting" && echo "INFO worker restarted"; done > $H/worker.log; chown student: $H/worker.log'''
 answer = "n=$(grep -B1 FATAL $H/worker.log | grep -o '[0-9]*' | head -1); echo $n; echo job=$n"
@@ -71,21 +75,24 @@ explain = "`-B` is before, `-A` is after and `-C` is both. For a crash in a real
 id = "active-setting"
 title = "Which file really sets it?"
 prompt = "`max_connections` appears in several files under `~/etc-copy`, but it is **active** in only one. In the others it is commented out or only mentioned. Which file name has the real setting?"
-hints = ["`grep -rn max_connections ~/etc-copy` shows every mention with its line.", "An active setting is at the start of its line. A pattern can require that.", "`grep -rn '^max_connections' ~/etc-copy`"]
+tools = ["grep -r WORD FOLDER"]
+hints = ["`grep -r max_connections ~/etc-copy` shows every mention, with the file name in front.", "A line that starts with `#` is a comment and does nothing. Which line doesn't?"]
 setup = '''rm -rf $H/etc-copy; mkdir -p $H/etc-copy/{web,db/conf.d,cache}; cd $H/etc-copy; echo listen=80 > web/site.conf; printf 'ttl=60\n# see max_connections in the db config\n' > cache/main.conf; printf '#max_connections = 100\ndata=/srv\n' > db/main.conf; printf '# max_connections = 500  (too high, see ticket)\nshared_mb = 256\n' > db/conf.d/10-defaults.conf; printf 'work_mb = 8\nmax_connections = 200\n' > db/conf.d/20-tuning.conf; chown -R student: .'''
 answer = "echo 20-tuning.conf; echo /home/student/etc-copy/db/conf.d/20-tuning.conf; echo '~/etc-copy/db/conf.d/20-tuning.conf'; echo db/conf.d/20-tuning.conf"
-solution = "grep -rn '^max_connections' ~/etc-copy"
+solution = "grep -r max_connections ~/etc-copy"
 explain = "This is the quickest way to answer \"where is this setting coming from?\" On a real system, run it on `/etc` with `sudo`. Files in a `conf.d` folder usually load in name order, and the last one wins."
 
 [[lessons.exercises]]
 id = "effective-config"
 title = "Only the lines that count"
-prompt = "`~/sshd_sample` is mostly comments. Save just the settings that are in effect to `~/effective.conf`: no comment lines, including indented ones, and no blank lines."
-hints = ["`-v` keeps the lines that don't match. `-E` allows `this|that`.", "`^\\s*` matches any spaces at the start of a line. After them comes either `#` or the end of the line.", "`grep -Ev '^\\s*(#|$)' ~/sshd_sample > ~/effective.conf`"]
-setup = '''rm -f $H/effective.conf; printf '# Sample config\n\nPort 22\n  # indented comment\nPermitRootLogin no\n   \nBanner /etc/issue#1\n#X11Forwarding yes\n\nPasswordAuthentication no\n' > $H/sshd_sample; chown student: $H/sshd_sample'''
+prompt = "`~/sshd_sample` is mostly comments, which start with `#`. Save it **without the comment lines** to `~/effective.conf`, so you can see what is really set."
+tools = ["grep -v '^#' FILE", "command > FILE"]
+hints = ["`grep -v` keeps the lines that do **not** match.", "`^#` means a `#` at the start of the line: `grep -v '^#' ~/sshd_sample`", "Add `> ~/effective.conf` at the end to save it."]
+setup = '''rm -f $H/effective.conf; printf '# Sample config\n#\nPort 22\n# Change this only with a ticket\nPermitRootLogin no\n#X11Forwarding yes\nBanner /etc/issue\n# Keys only\nPasswordAuthentication no\n' > $H/sshd_sample; chown student: $H/sshd_sample'''
 check = '''[ -s $H/effective.conf ] || { echo "~/effective.conf is missing or empty."; exit 1; }
-cmp -s <(grep -Ev '^\s*(#|$)' $H/sshd_sample) $H/effective.conf || { echo "Not quite. The file should have exactly 4 settings, and one of them has a # in the middle of the line."; exit 1; }'''
-solution = "grep -Ev '^\\s*(#|$)' ~/sshd_sample > ~/effective.conf"
+! grep -q '^#' $H/effective.conf || { echo "There are still comment lines in effective.conf."; exit 1; }
+[ "$(grep -c . $H/effective.conf)" = 4 ] || { echo "The file should have the 4 settings and nothing else."; exit 1; }'''
+solution = "grep -v '^#' ~/sshd_sample > ~/effective.conf"
 explain = "A 120-line config file often holds five real settings. For SSH you can also ask the program itself: `sudo sshd -T` prints every setting in effect, defaults included."
 
 [[lessons]]
@@ -104,6 +111,7 @@ intro = '''
 id = "recent-change"
 title = "Changed in the last hour"
 prompt = "Something under `/srv/webapp` was modified less than an **hour** ago, and nobody will admit to it. There are over a hundred files. Which one is it?"
+tools = ["find FOLDER -mmin -60"]
 hints = ["`find` can test how many minutes ago a file changed.", "`find /srv/webapp -type f -mmin -60`"]
 setup = '''rm -rf /srv/webapp; mkdir -p /srv/webapp/{static,templates,lib}/{a,b,c,d}; for d in /srv/webapp/*/*; do for i in 1 2 3 4 5 6 7 8 9; do echo $i > $d/mod$i.py; done; done; find /srv/webapp -type f -exec touch -d '20 days ago' {} +; echo patched > /srv/webapp/lib/c/session.py; touch -d '25 minutes ago' /srv/webapp/lib/c/session.py; chmod -R a+rX /srv/webapp'''
 answer = "echo session.py; echo /srv/webapp/lib/c/session.py"
@@ -114,6 +122,7 @@ explain = "On a real incident, run this on `/etc` and on the application folder.
 id = "find-big"
 title = "Find what is eating the disk"
 prompt = "One file under `/var/tmp/data` is larger than 5 MB. What is its name?"
+tools = ["find FOLDER -size +5M"]
 hints = ["`-size +5M`", "`find /var/tmp/data -type f -size +5M`"]
 setup = '''rm -rf /var/tmp/data; mkdir -p /var/tmp/data/{a,b,c}/x; for d in a b c; do head -c 200K /dev/zero > /var/tmp/data/$d/x/small-$d.bin; done; head -c 8M /dev/zero > /var/tmp/data/b/x/core.4121; chmod -R a+rX /var/tmp/data'''
 answer = "echo core.4121; echo /var/tmp/data/b/x/core.4121"
@@ -124,6 +133,7 @@ explain = "Add `-exec ls -lh {} +` to see the sizes too. A `core` file is a memo
 id = "prune-backups"
 title = "Enforce the retention policy"
 prompt = "The policy for `~/backups` says: delete `.sql` dumps older than **30 days**. Newer dumps stay, and so does everything that isn't a dump, however old. List what matches before you delete."
+tools = ["find FOLDER -name '*.sql' -mtime +30", "-delete"]
 hints = ["You need two tests: the name and the age.", "`find ~/backups -name '*.sql' -mtime +30` lists them.", "Add `-delete` at the very **end** of that command."]
 setup = '''rm -rf $H/backups; mkdir -p $H/backups/weekly; cd $H/backups; for d in 2 10 29 45 60 90; do touch -d "$d days ago" db-$d.sql weekly/full-$d.sql; done; touch -d '400 days ago' README.txt weekly/restore-key.pem; chown -R student: .'''
 goals = [

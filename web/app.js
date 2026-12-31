@@ -193,7 +193,8 @@ function showOutline(open) {
   $("main").classList.toggle("with-outline", open);
   $("outlineToggle").setAttribute("aria-expanded", open);
 }
-const outlineDefault = () => showOutline(wide.matches && localStorage.getItem("outline") !== "closed");
+/** Until you choose, the outline is open only where the terminal keeps plenty of room. */
+const outlineDefault = () => showOutline(wide.matches && (localStorage.getItem("outline") ?? (innerWidth >= 1680 ? "open" : "closed")) === "open");
 $("outlineToggle").addEventListener("click", () => {
   const open = !$("main").classList.contains("with-outline");
   if (wide.matches) localStorage.setItem("outline", open ? "open" : "closed");
@@ -234,12 +235,13 @@ function drawExercise() {
   const task = el("div", { class: "pane", id: "pane-task", role: "tabpanel", "aria-labelledby": "tab-task" },
     el("div", { class: "prompt" }, markdown(ex.prompt)),
     current.goals.length > 0 && el("section", { class: "goals" }, el("h2", {}, "Objectives"), el("ul", {}, current.goals)),
+    ex.tools.length > 0 && el("div", { class: "useful" }, el("span", {}, "Useful here"), ex.tools.map((t) => el("code", {}, t))),
     ex.answer && el("div", { class: "answer" }, el("label", { htmlFor: "answer" }, "Your answer"), current.input),
     current.feedback, current.hints,
     el("div", { class: "tools" }, current.hintButton,
       el("button", { onclick: showSolution }, "Show solution"),
       el("button", { onclick: startOver, title: "Put the files and services for this exercise back to how they started" }, "Start over")),
-    el("details", { class: "fold", open: lesson.exercises[0] === ex && !isDone(ex) }, el("summary", {}, `Guide: ${lesson.title}`), el("div", {}, markdown(lesson.intro))));
+    el("details", { class: "fold", }, el("summary", {}, `Guide: ${lesson.title}`), el("div", {}, markdown(lesson.intro))));
   const notes = el("div", { class: "pane", id: "pane-notes", role: "tabpanel", "aria-labelledby": "tab-notes", hidden: true },
     el("label", { htmlFor: "notes" }, `Notes on "${lesson.title}"`),
     el("textarea", {
@@ -333,7 +335,7 @@ async function startOver() {
   markGoals();
   drawFoot();
   await prepare(here, true);
-  if (here === current && here.ready) say("no", "Back to the starting state. Commands you ran before this no longer count.");
+  if (here === current && here.ready) say("info", "Back to the starting state. Commands you ran before this no longer count.");
   term.focus();
 }
 
@@ -418,7 +420,9 @@ const encoder = new TextEncoder();
 
 term.parser.registerOscHandler(7777, () => {
   // The shell finished a command. Exercises that need a typed answer wait for the button.
-  if (!replaying && current && !current.input) check(false);
+  if (replaying || !current) return true;
+  current.feedback.querySelector(".say.info")?.remove();
+  if (!current.input) check(false);
   return true;
 });
 term.onData((data) => {

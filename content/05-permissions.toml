@@ -17,6 +17,7 @@ On a folder, `r` lets you list names, `w` lets you add and remove files, and `x`
 id = "blocked-path"
 title = "Readable, but permission denied"
 prompt = "`/srv/vault/finance/2026/report.txt` is readable by everyone, but you get \"Permission denied\". One **folder** on the way there blocks you. What is its full path?"
+tools = ["namei -l PATH"]
 hints = ["To open a file you need `x` on every folder above it.", "`namei -l PATH` prints the permissions of each step of a path.", "`namei -l /srv/vault/finance/2026/report.txt`, and look for a folder without `x` for others."]
 setup = """rm -rf /srv/vault; mkdir -p /srv/vault/finance/2026; echo figures > /srv/vault/finance/2026/report.txt; chmod 755 /srv/vault /srv/vault/finance/2026; chmod 644 /srv/vault/finance/2026/report.txt; chmod 754 /srv/vault/finance"""
 accept = ["/srv/vault/finance", "/srv/vault/finance/", "finance"]
@@ -38,6 +39,7 @@ explain = "`#!/bin/bash` on the first line tells the kernel which program should
 id = "ssh-perms"
 title = "Fix a refused SSH key"
 prompt = "Someone copied an SSH folder to `~/sshdemo` and every permission is wrong. SSH refuses keys that other people can read. Set the modes it expects."
+tools = ["chmod MODE FILE", "ls -la"]
 hints = ["r=4, w=2, x=1, for owner, group and others in that order. `600` is read and write for the owner only.", "A folder needs `x` to be entered, so its private mode is `700`.", "`chmod 700 ~/sshdemo`, `chmod 600 ~/sshdemo/id_demo`, `chmod 644 ~/sshdemo/id_demo.pub`"]
 setup = """rm -rf $H/sshdemo; mkdir $H/sshdemo; echo secret > $H/sshdemo/id_demo; echo public > $H/sshdemo/id_demo.pub; chown -R student: $H/sshdemo; chmod 777 $H/sshdemo $H/sshdemo/*"""
 goals = [
@@ -59,6 +61,17 @@ intro = '''
 - `usermod -aG GROUP USER` adds a user to a group. Without `-a` it **replaces** their other groups.
 - `chown USER:GROUP FILE` changes ownership
 '''
+[[lessons.exercises]]
+id = "admin-group"
+title = "Which contractor still has admin rights?"
+prompt = "Three contractors, `con-ana`, `con-ben` and `con-kim`, have left the project. One of them can still become root, because their account is in the `sudo` group. Which one?"
+tools = ["id NAME", "getent group sudo"]
+setup = '''for u in con-ana con-ben con-kim; do id $u >/dev/null 2>&1 || useradd -M -s /usr/sbin/nologin $u; done; usermod -aG adm con-ana; usermod -aG sudo con-kim'''
+hints = ["`id NAME` shows the groups of a user.", "`getent group sudo` lists the members of the group."]
+accept = ["con-kim", "kim"]
+solution = "getent group sudo"
+explain = "On Ubuntu, membership of `sudo` works like Domain Admins. Red Hat and Amazon Linux call the group `wheel`. To take it away: `sudo gpasswd -d con-kim sudo`."
+
 [[lessons.exercises]]
 id = "useradd"
 title = "Create a user"
@@ -90,6 +103,7 @@ prompt = '''Set up `/srv/share` so that:
 - it belongs to user `root` and group `ops`
 - owner and group have full access, and others have none
 - new files inside it automatically belong to `ops` (the **setgid** bit, a leading `2`)'''
+tools = ["sudo chown USER:GROUP", "sudo chmod 2770"]
 hints = ["`chown root:ops` sets ownership.", "Mode is setgid 2, owner 7, group 7, others 0.", "`sudo chown root:ops /srv/share` and `sudo chmod 2770 /srv/share`"]
 setup = "groupadd -f ops; rm -rf /srv/share; mkdir -m 755 /srv/share"
 check = '''[ "$(stat -c '%U:%G' /srv/share)" = root:ops ] || { echo "Ownership is $(stat -c '%U:%G' /srv/share)."; exit 1; }
@@ -111,6 +125,7 @@ Three more things decide access:
 id = "find-setuid"
 title = "Audit setuid programs"
 prompt = "List every setuid file under `/usr/bin`. This is a standard security check on any server."
+tools = ["find FOLDER -perm -4000"]
 hints = ["`find` has a `-perm` test, and setuid is 4000.", "`find /usr/bin -perm -4000`"]
 ran = 'find\s+/usr/?(bin)?/?\s.*-perm\s+(-|/)(4000|u=s|u\+s)'
 any_exit = true
@@ -121,6 +136,7 @@ explain = "Every file listed runs as root no matter who starts it. An entry you 
 id = "umask-private"
 title = "Private by default"
 prompt = "In your shell, set the umask so new files are readable and writable by you **only**. Then create `~/private.txt` with `touch`."
+tools = ["umask 077"]
 hints = ["Files start from 666. Take away everything for group and others.", "`umask 077` and then `touch ~/private.txt`"]
 setup = "rm -f $H/private.txt"
 ran = '^umask\s+0*77'
@@ -132,6 +148,7 @@ explain = "The umask belongs to this shell only. Run `umask 022` to put back the
 id = "acl-one-user"
 title = "Let in one more person"
 prompt = "`/srv/report.txt` is `640 root:root`. Let the user `deploy` read it, without changing its owner, group or the access of others."
+tools = ["sudo setfacl -m u:NAME:r FILE"]
 hints = ["`setfacl -m u:NAME:PERMS FILE`", "`sudo setfacl -m u:deploy:r /srv/report.txt`"]
 setup = '''id deploy >/dev/null 2>&1 || useradd -m deploy; rm -f /srv/report.txt; echo figures > /srv/report.txt; chmod 640 /srv/report.txt'''
 check = '''[ "$(stat -c '%U:%G' /srv/report.txt)" = root:root ] || { echo "The owner or group changed."; exit 1; }

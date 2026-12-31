@@ -112,7 +112,7 @@ aside p { font-size: 15px; color: var(--soft); margin: 16px 0 10px; }
 .link { padding: 0; border: 0; color: var(--soft); text-decoration: underline; font-size: 15px; font-weight: 400; }
 
 /* Exercise: outline, task, terminal */
-main.work { position: relative; grid-template-columns: var(--guide, clamp(360px, 35vw, 560px)) 7px minmax(0, 1fr); }
+main.work { position: relative; grid-template-columns: var(--guide, clamp(360px, 33vw, 560px)) 7px minmax(0, 1fr); }
 main.work > .outline { display: none; }
 main.work.with-outline > .outline { display: block; }
 .outline { overflow: auto; background: var(--card); border-right: 1px solid var(--line); padding: 20px 12px; font-size: 15px; }
@@ -125,7 +125,7 @@ main.work.with-outline > .outline { display: block; }
 .outline li .kind { display: none; }
 .jumps { margin-top: 18px; padding: 12px 10px 0; border-top: 1px solid var(--line); display: grid; gap: 12px; }
 .jump { color: inherit; text-decoration: none; font-weight: 550; } .jump:hover { color: var(--act); } .jump small { margin: 0; font-weight: 400; }
-@media (min-width: 1240px) { main.work.with-outline { grid-template-columns: 256px var(--guide, clamp(360px, 32vw, 560px)) 7px minmax(0, 1fr); } }
+@media (min-width: 1240px) { main.work.with-outline { grid-template-columns: 256px var(--guide, clamp(360px, 28vw, 560px)) 7px minmax(0, 1fr); } }
 @media (max-width: 1239.9px) { main.work > .outline { position: absolute; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 5; box-shadow: 12px 0 40px rgb(0 0 0 / .35); } }
 
 .sheet { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
@@ -146,6 +146,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; }
 .goals { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin: 18px 0; }
 .goals h2 { font-size: 16px; margin-bottom: 6px; }
 .goals li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; padding: 7px 0; } .goals .tick { margin-top: 3px; }
+.useful { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; } .useful span { color: var(--soft); font-size: 15px; } .useful code { padding: 3px 9px; }
 .answer { margin: 18px 0; } .answer label, .pane > label { display: block; font-weight: 600; margin-bottom: 6px; }
 input, textarea { font: 400 16px/1.5 var(--mono); color: var(--text); background: var(--card); border: 1px solid light-dark(#8f93a3, #666a7c); border-radius: 8px; padding: 9px 13px; width: 100%; }
 ::placeholder { color: var(--soft); opacity: 1; }
@@ -153,6 +154,7 @@ input, textarea { font: 400 16px/1.5 var(--mono); color: var(--text); background
 .say { border-radius: 12px; padding: 13px 18px; margin: 16px 0; }
 .say > :last-child { margin-bottom: 0; }
 .say.no { background: var(--warn-bg); color: var(--warn); }
+.say.info { background: var(--raised); color: var(--soft); }
 .say.yes { background: var(--good-bg); } .say.yes strong:first-child { color: var(--good); }
 .say code { background: color-mix(in srgb, currentColor 12%, transparent); }
 .hints li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; margin: 8px 0; }

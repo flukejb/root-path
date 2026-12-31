@@ -18,6 +18,7 @@ Every program starts with three open streams: **0** is input, **1** is normal ou
 id = "split-streams"
 title = "Separate the errors"
 prompt = "`~/deploy.sh` prints progress and errors mixed together. Run it so that each kind ends up in its own file, with nothing left on the screen."
+tools = ["> FILE", "2> FILE"]
 hints = ["You can use two redirections on one command.", "`~/deploy.sh > ~/deploy.out 2> ~/deploy.err`"]
 setup = '''rm -f $H/deploy.out $H/deploy.err; printf '#!/bin/bash\nfor i in 1 2 3 4; do echo "step $i ok"; ((i%%2)) || echo "warning: step $i was slow" >&2; done\n' > $H/deploy.sh; chmod 755 $H/deploy.sh; chown student: $H/deploy.sh'''
 goals = [
@@ -31,6 +32,7 @@ explain = "Because errors use their own stream, they still reach your screen whe
 id = "log-everything"
 title = "Log it the way cron should"
 prompt = "Scheduled jobs have no screen, so their output must go to a log. Run `~/nightly.sh` **twice**, adding its output **and** its errors to `~/nightly.log`. The line that is already in the log must survive."
+tools = [">> FILE 2>&1"]
 hints = ["`>>` adds to the end. Errors need their own redirection.", "`2>&1` means: send errors to wherever output is going now. Put it last.", "`~/nightly.sh >> ~/nightly.log 2>&1`, then run it again."]
 setup = '''echo "log started" > $H/nightly.log; printf '#!/bin/bash\necho "backup done"\necho "tape 3 is nearly full" >&2\n' > $H/nightly.sh; chmod 755 $H/nightly.sh; chown student: $H/nightly.sh $H/nightly.log'''
 goals = [
@@ -45,12 +47,13 @@ explain = "You will see `>> file 2>&1` at the end of nearly every crontab line. 
 id = "sort-in-place"
 title = "The file that empties itself"
 prompt = "`~/allowlist.txt` is out of order and has duplicates. Leave it sorted, with each address once, **in the same file**. `sort -u ~/allowlist.txt > ~/allowlist.txt` looks right, but destroys the list."
-hints = ["The shell empties the output file before `sort` gets to read it.", "`sort` has an option to write its result to a file itself. Look for *output* in `sort --help`.", "`sort -u -o ~/allowlist.txt ~/allowlist.txt`. Use Start over if the file is already empty."]
+tools = ["sort -u FILE", "mv FROM TO"]
+hints = ["The shell empties the output file before `sort` gets to read it, so write to a **different** file.", "`sort -u ~/allowlist.txt > ~/sorted.txt`", "Then move it over the original: `mv ~/sorted.txt ~/allowlist.txt`"]
 setup = '''printf '10.4.2.15\n10.4.0.7\n10.4.1.20\n10.4.0.7\n10.4.2.15\n10.4.0.31\n' > $H/allowlist.txt; chown student: $H/allowlist.txt'''
 check = '''[ -s $H/allowlist.txt ] || { echo "The list is empty. Press Start over to get it back."; exit 1; }
 [ "$(tr '\n' ' ' < $H/allowlist.txt)" = "10.4.0.31 10.4.0.7 10.4.1.20 10.4.2.15 " ] || [ "$(tr '\n' ' ' < $H/allowlist.txt)" = "10.4.0.7 10.4.0.31 10.4.1.20 10.4.2.15 " ]'''
-solution = "sort -u -o ~/allowlist.txt ~/allowlist.txt"
-explain = "Writing to a second file and moving it over the first works for every command, not just `sort`. For addresses, `sort -V` puts `10.4.0.7` before `10.4.0.31`."
+solution = "sort -u ~/allowlist.txt > ~/sorted.txt\nmv ~/sorted.txt ~/allowlist.txt"
+explain = "Write to a second file, then move it into place. That works for every command, and nobody ever sees a half-written file. `sort -o FILE` is a shortcut for this one."
 
 [[lessons]]
 id = "pipelines"
@@ -66,30 +69,32 @@ intro = '''
 [[lessons.exercises]]
 id = "login-users"
 title = "Who can log in?"
-prompt = "An auditor wants every account whose shell is `/bin/bash`. Save just the **usernames**, sorted, to `~/login-users.txt`. In `/etc/passwd` the fields are split by `:`, the name is first and the shell is last."
-hints = ["First keep the lines that end in `/bin/bash`, then cut out the name, then sort.", "`grep '/bin/bash$' /etc/passwd` keeps the right lines.", "`grep '/bin/bash$' /etc/passwd | cut -d: -f1 | sort > ~/login-users.txt`"]
+prompt = "An auditor wants every account whose shell is `/bin/bash`. Save just the **usernames** to `~/login-users.txt`. In `/etc/passwd` the fields are split by `:`, and the name is the first one."
+tools = ["grep WORD FILE", "cut -d: -f1"]
+hints = ["First keep the right lines: `grep /bin/bash /etc/passwd`", "Then cut out the name by adding `| cut -d: -f1`", "`grep /bin/bash /etc/passwd | cut -d: -f1 > ~/login-users.txt`"]
 setup = "rm -f $H/login-users.txt; for u in zoe-admin backup-ops; do id $u >/dev/null 2>&1 || useradd -M -s /bin/bash $u; done"
 check = '''[ -s $H/login-users.txt ] || { echo "~/login-users.txt is missing or empty."; exit 1; }
-cmp -s <(awk -F: '$NF=="/bin/bash"{print $1}' /etc/passwd | sort) <(LC_ALL=C.UTF-8 sort $H/login-users.txt) || { echo "The list isn't right yet. It should have only names, and only accounts that use bash."; exit 1; }
-sort -c $H/login-users.txt || { echo "The names are right, but not sorted."; exit 1; }'''
-solution = "grep '/bin/bash$' /etc/passwd | cut -d: -f1 | sort > ~/login-users.txt"
+cmp -s <(grep /bin/bash /etc/passwd | cut -d: -f1 | sort) <(sort $H/login-users.txt) || { echo "The list isn't right yet. It should have only names, and only accounts that use bash."; exit 1; }'''
+solution = "grep /bin/bash /etc/passwd | cut -d: -f1 > ~/login-users.txt"
 explain = "The other accounts belong to services and have `nologin` as their shell. Each service runs as its own user, so that one compromised service can't touch the others."
 
 [[lessons.exercises]]
 id = "top-offender"
 title = "Who is getting blocked?"
-prompt = "In `~/access.log` the first field is the client IP and the last is the HTTP status. The busiest client is just a monitor. Which IP got the most **403** responses?"
-hints = ["Filter first, then count. ` 403$` matches a 403 at the end of the line.", "`sort | uniq -c | sort -rn` turns a list into a ranking.", "`grep ' 403$' ~/access.log | cut -d' ' -f1 | sort | uniq -c | sort -rn | head -3`"]
-setup = '''for i in $(seq 1 600); do s=200; case $((i*7%10)) in 0|1|2|3|4) ip=10.4.0.9; ((i%50==0)) && s=403;; 5|6) ip=203.0.113.77; ((i%3)) && s=403;; 7|8) ip=198.51.100.4; ((i%4==0)) && s=403;; *) ip=192.0.2.$((i%40+1)); ((i%5==0)) && s=403;; esac; echo "$ip GET /admin/$((i%9))/403 $s"; done > $H/access.log; chown student: $H/access.log'''
-answer = "grep ' 403$' $H/access.log | cut -d' ' -f1 | sort | uniq -c | sort -rn | awk 'NR==1{print $2}'"
-solution = "grep ' 403$' ~/access.log | cut -d' ' -f1 | sort | uniq -c | sort -rn | head -3"
-explain = "`sort | uniq -c | sort -rn | head` answers \"what is the top anything?\" and is worth memorising. The `$` mattered here, because every path in this log contains 403 too."
+prompt = "In `~/access.log` the first field is the client IP and the last is the HTTP status. Which IP got the most **403** responses? Build it up one step at a time and look at the output after each."
+tools = ["grep", "cut", "sort", "uniq -c"]
+hints = ["Keep the 403 lines: `grep 403 ~/access.log`", "Keep only the IP: add `| cut -d' ' -f1`", "Count them: add `| sort | uniq -c`. The number in front is the count.", "`grep 403 ~/access.log | cut -d' ' -f1 | sort | uniq -c`"]
+setup = '''for i in $(seq 1 600); do s=200; case $((i*7%10)) in 0|1|2|3|4) ip=10.4.0.9; ((i%50==0)) && s=403;; 5|6) ip=203.0.113.77; ((i%3)) && s=403;; 7|8) ip=198.51.100.4; ((i%4==0)) && s=403;; *) ip=192.0.2.$((i%40+1)); ((i%5==0)) && s=403;; esac; echo "$ip GET /admin/$((i%9)) $s"; done > $H/access.log; chown student: $H/access.log'''
+answer = "grep 403 $H/access.log | cut -d' ' -f1 | sort | uniq -c | sort -rn | awk 'NR==1{print $2}'"
+solution = "grep 403 ~/access.log | cut -d' ' -f1 | sort | uniq -c"
+explain = "Add `| sort -rn | head` and you have the answer to \"what is the top anything?\", worst first. It works for IPs, URLs, error messages and more."
 
 [[lessons.exercises]]
 id = "tee-sudo"
 title = "Permission denied, even with sudo"
-prompt = "Write the line `nameserver 9.9.9.9` to `/etc/lab-dns.conf`, which only root can write. Try `sudo echo 'nameserver 9.9.9.9' > /etc/lab-dns.conf` first, work out why it fails, and find a way that works."
-hints = ["`sudo` runs `echo` as root, but **your** shell opens the file. The program that writes the file has to be the one running as root.", "`tee FILE` copies its input to a file. Run `tee` with `sudo`.", "`echo 'nameserver 9.9.9.9' | sudo tee /etc/lab-dns.conf`"]
+prompt = "Write the line `nameserver 9.9.9.9` to `/etc/lab-dns.conf`, which only root can write. `sudo echo ... > FILE` fails, because your own shell opens the file and not `sudo`. `tee` writes whatever you pipe into it to a file, so run **that** with `sudo`."
+tools = ["sudo tee FILE"]
+hints = ["`echo 'some text' | sudo tee FILE`", "`echo 'nameserver 9.9.9.9' | sudo tee /etc/lab-dns.conf`"]
 setup = "rm -f /etc/lab-dns.conf"
 check = "grep -qx 'nameserver 9.9.9.9' /etc/lab-dns.conf"
 solution = "echo 'nameserver 9.9.9.9' | sudo tee /etc/lab-dns.conf"
@@ -108,35 +113,38 @@ intro = '''
 id = "fleet-edit"
 title = "Change the whole fleet"
 prompt = "Every file in `~/fleet` has the service on port `8080`. Move them all to `9090` with one `sed` command. Look at a file first: something else in there contains `8080` too."
-hints = ["`cat ~/fleet/api-1.conf`. Match enough of the line that the upstream isn't touched.", "`sed` accepts many files at once, and `-i.bak` keeps originals.", "`sed -i.bak 's/^port=8080$/port=9090/' ~/fleet/*.conf`"]
+tools = ["sed -i.bak 's/OLD/NEW/' FILES"]
+hints = ["`cat ~/fleet/api-1.conf` shows both lines. Replacing `port=8080` and not just `8080` leaves the upstream alone.", "`*.conf` gives `sed` all the files at once.", "`sed -i.bak 's/port=8080/port=9090/' ~/fleet/*.conf`"]
 setup = '''rm -rf $H/fleet; mkdir $H/fleet; for i in 1 2 3 4 5 6; do printf "name=api-$i\nport=8080\nupstream=10.4.$i.5:18080\n" > $H/fleet/api-$i.conf; done; chown -R student: $H/fleet'''
 goals = [
   { text = "All six services use port 9090", check = '[ "$(cat $H/fleet/*.conf | grep -cx "port=9090")" = 6 ]' },
   { text = "The upstream addresses are unchanged", check = 'for i in 1 2 3 4 5 6; do grep -qx "upstream=10.4.$i.5:18080" $H/fleet/api-$i.conf || exit 1; done' },
   { text = "The original of each file is kept with `.bak` at the end", check = 'for i in 1 2 3 4 5 6; do grep -qx "port=8080" $H/fleet/api-$i.conf.bak || exit 1; done' },
 ]
-solution = "sed -i.bak 's/^port=8080$/port=9090/' ~/fleet/*.conf"
+solution = "sed -i.bak 's/port=8080/port=9090/' ~/fleet/*.conf"
 explain = "Run `sed` without `-i` first and it only prints the result, so you can check before you commit. With `.bak` files, `diff` then shows exactly what changed."
 
 [[lessons.exercises]]
 id = "awk-group"
-title = "Who is using the storage?"
-prompt = "`~/usage.txt` has one line per upload: user, then megabytes. Users appear many times. Which user has the largest **total**?"
-hints = ["Keep a total per name: `{sum[$1] += $2}`.", "Print the totals at the end: `END {for (u in sum) print sum[u], u}`. Then sort.", "`awk '{sum[$1] += $2} END {for (u in sum) print sum[u], u}' ~/usage.txt | sort -rn`"]
+title = "How much did bo upload?"
+prompt = "`~/usage.txt` has one line per upload: user, then megabytes. How many megabytes did the user `bo` upload **in total**?"
+tools = ["grep NAME FILE", "awk '{n += $2} END {print n}'"]
+hints = ["Keep only their lines first: `grep bo ~/usage.txt`", "`awk` can add up column 2: `awk '{n += $2} END {print n}'`", "`grep bo ~/usage.txt | awk '{n += $2} END {print n}'`"]
 setup = '''{ echo "eli 950"; for i in $(seq 1 60); do case $((i%5)) in 0) echo "ana $((i%17+12))";; 1|2) echo "bo $((i%23+31))";; 3) echo "cy $((i%13+44))";; 4) echo "dee $((i%7+90))";; esac; done; } > $H/usage.txt; chown student: $H/usage.txt'''
-answer = "awk '{s[$1] += $2} END {for (u in s) print s[u], u}' $H/usage.txt | sort -rn | awk 'NR==1{print $2}'"
-solution = "awk '{sum[$1] += $2} END {for (u in sum) print sum[u], u}' ~/usage.txt | sort -rn"
-explain = "This is `GROUP BY` for text files. The single largest upload belongs to somebody else, which is why sorting the raw file gives the wrong answer."
+answer = "n=$(grep bo $H/usage.txt | awk '{n += $2} END {print n}'); echo $n; echo $n MB"
+solution = "grep bo ~/usage.txt | awk '{n += $2} END {print n}'"
+explain = "`n += $2` runs once for each line, and `END` runs after the last one. That small awk program is worth remembering, because it adds up any column of any output."
 
 [[lessons.exercises]]
 id = "xargs-spaces"
 title = "Bulk work with awkward names"
-prompt = "Compress every `.log` file below `~/old logs` with `gzip`. The folder and several files have **spaces** in their names, so a plain `find | xargs gzip` falls apart."
-hints = ["Quote the folder: `find ~/\"old logs\" -name '*.log'`.", "`find -print0` and `xargs -0` separate names with a character that can't be in a name.", "`find ~/\"old logs\" -name '*.log' -print0 | xargs -0 gzip`"]
+prompt = "Compress every `.log` file below `~/old logs` with `gzip`. The folder and some files have **spaces** in their names, so quote the folder and let `find` hand the names to `gzip`."
+tools = ["find FOLDER -name '*.log'", "-exec gzip {} +"]
+hints = ["Find them first: `find ~/\"old logs\" -name '*.log'`", "Add `-exec gzip {} +` at the end. `find` puts the names where `{}` is, spaces and all."]
 setup = '''rm -rf "$H/old logs"; mkdir -p "$H/old logs/web server"; cd "$H/old logs"; for f in "app one.log" "app two.log" db.log "web server/access jan.log" "web server/error.log"; do echo "$f" > "$f"; done; echo keep > "read me.txt"; chown -R student: "$H/old logs"'''
 goals = [
   { text = "All five logs are now `.log.gz` files", check = '[ "$(find "$H/old logs" -name "*.log.gz" | wc -l)" = 5 ] && [ -z "$(find "$H/old logs" -name "*.log")" ]' },
   { text = "`read me.txt` is not compressed", check = '[ -f "$H/old logs/read me.txt" ]' },
 ]
-solution = "find ~/\"old logs\" -name '*.log' -print0 | xargs -0 gzip"
-explain = "`find ... -exec gzip {} +` does the same without `xargs`. Use `-print0 | xargs -0` when you need another step in between, or `-P 4` to run four at a time."
+solution = "find ~/\"old logs\" -name '*.log' -exec gzip {} +"
+explain = "`-exec` handles any file name. The other way you will see is `find ... | xargs gzip`, which breaks on spaces unless you add `-print0` and `xargs -0`."
