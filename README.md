@@ -1,6 +1,6 @@
 # RootPath
 
-Learn Linux in the browser, with the task on the left and a real shell on the right. 13 levels and 117 exercises, from sizing up an unknown server to kernel settings, firewalls and broken servers to repair.
+Learn Linux in the browser, with the task on the left and a real shell on the right. 13 levels, 42 lessons and 123 exercises, from the prompt and first files to kernel settings, firewalls and broken servers to repair. Each lesson teaches the commands before its exercises need them.
 
 ## Quick start
 
@@ -27,12 +27,12 @@ What happens during one exercise:
 
 | Path | What it is |
 |------|------------|
-| `content/` | The course in TOML, one file per level |
+| `content/` | The exercises in TOML, one file per level. The lessons are in `content/learn/` |
 | `server/` | Python and aiohttp: the page, API, terminal, checks and progress |
 | `web/` | Plain JavaScript, no build step |
 | `lab/` | The practice machine: an Ubuntu container with systemd |
 | `deploy/` | Background service, SSH tunnel and AWS module |
-| `tests/` | Plays every exercise with its model solution |
+| `tests/` | Plays every exercise and lesson demo, and checks that commands are taught before they are needed |
 
 ## Security
 
@@ -42,7 +42,7 @@ The container is rootless and has no network connection. The network in the exer
 
 ## Contributing
 
-[Writing exercises](docs/writing-exercises.md) covers the format and how to test. To play the whole course on a separate practice machine:
+[Writing lessons](docs/writing-lessons.md) and [Writing exercises](docs/writing-exercises.md) cover the formats and how to test. To play every exercise on a separate practice machine:
 
 ```bash
 LAB_CONTAINER=lab-test python3 -m tests.exercises

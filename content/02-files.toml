@@ -134,3 +134,38 @@ setup = '''rm -rf $H/ledger.txt $H/vault; mkdir -p $H/vault/{2024,2025/{q1,q2},2
 answer = "echo $H/vault/2025/q2/notes.bin; echo '~/vault/2025/q2/notes.bin'; echo vault/2025/q2/notes.bin; echo notes.bin"
 solution = "ls -li ~/ledger.txt\nfind ~/vault -samefile ~/ledger.txt"
 explain = "Deleting `~/ledger.txt` would not remove the data, because the other name still points to it. The space is freed only when the last name is gone and no program has the file open."
+
+[[lessons]]
+id = "editing"
+title = "Editing files"
+intro = '''
+- `nano FILE`: Ctrl+O and Enter saves, Ctrl+X leaves
+- `vi FILE`: `i` to insert, `Esc` when done, `:wq` to save and quit, `:q!` to leave without saving
+- `sudo cp -a FILE FILE.bak` before you change a system file, and `diff FILE.bak FILE` after
+'''
+[[lessons.exercises]]
+id = "vi-rescue"
+title = "Only vi is installed"
+prompt = "Pretend this is a rescue system with no `nano`. In `~/app.ini`, the log level is `debug`, which fills the disk. Change it to `info` using `vi`, and leave the rest alone."
+tools = ["vi FILE", "i", "Esc", ":wq"]
+hints = ["`vi ~/app.ini` opens it. Move with the arrow keys and press `i` to start typing.", "Press `Esc` when you are done, then type `:wq` and Enter.", "If it goes wrong, press `Esc`, type `:q!` and Enter, and start again."]
+setup = '''printf '[app]\nname = orders\nlevel = debug\nworkers = 4\n' > $H/app.ini; chown student: $H/app.ini'''
+ran = '^(sudo\s+)?(vi|vim|vim\.tiny|view)\b'
+check = '''grep -qx 'level = info' $H/app.ini || { echo "The level isn't info yet. Did you save with :wq?"; exit 1; }
+[ "$(grep -v '^level' $H/app.ini | xargs)" = "[app] name = orders workers = 4" ] || { echo "Something else in the file changed. Use Start over."; exit 1; }'''
+solution = "vi -es -c '%s/debug/info/' -c wq ~/app.ini"
+explain = "`cw` is a quicker way: put the cursor on `debug`, type `cw`, then the new word and `Esc`. You don't need to love `vi`, only to get in, change a line and get out."
+
+[[lessons.exercises]]
+id = "edit-with-backup"
+title = "Change it, but keep a way back"
+prompt = "`/etc/orders.conf` belongs to root. Change `pool = 5` to `pool = 20`, and keep the original next to it as `/etc/orders.conf.bak`."
+tools = ["sudo cp -a FILE FILE.bak", "sudo nano FILE", "diff"]
+hints = ["Copy first: `sudo cp -a /etc/orders.conf /etc/orders.conf.bak`", "Then `sudo nano /etc/orders.conf`. Save with Ctrl+O and Enter, leave with Ctrl+X.", "`diff /etc/orders.conf.bak /etc/orders.conf` should show only that line."]
+setup = '''rm -f /etc/orders.conf.bak; printf 'host = 10.4.1.20\npool = 5\ntimeout = 30\n' > /etc/orders.conf'''
+goals = [
+  { text = "`/etc/orders.conf` has `pool = 20`, and its other settings are the same", check = '[ "$(xargs < /etc/orders.conf)" = "host = 10.4.1.20 pool = 20 timeout = 30" ]' },
+  { text = "`/etc/orders.conf.bak` is the original", check = '[ "$(xargs < /etc/orders.conf.bak)" = "host = 10.4.1.20 pool = 5 timeout = 30" ]' },
+]
+solution = "sudo cp -a /etc/orders.conf /etc/orders.conf.bak\nsudo vi -es -c '%s/pool = 5/pool = 20/' -c wq /etc/orders.conf\ndiff /etc/orders.conf.bak /etc/orders.conf"
+explain = "Make the copy before the edit, every time. At three in the morning, going back with one command beats remembering what the file used to say."

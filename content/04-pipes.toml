@@ -55,6 +55,20 @@ check = '''[ -s $H/allowlist.txt ] || { echo "The list is empty. Press Start ove
 solution = "sort -u ~/allowlist.txt > ~/sorted.txt\nmv ~/sorted.txt ~/allowlist.txt"
 explain = "Write to a second file, then move it into place. That works for every command, and nobody ever sees a half-written file. `sort -o FILE` is a shortcut for this one."
 
+[[lessons.exercises]]
+id = "handover-notes"
+title = "Write the handover notes"
+prompt = "You have inherited this server with no documentation. Start the notes yourself: collect the facts below into `~/handover.txt`, using command output and not typing them by hand."
+hints = ["`>` creates the file from the first command. Use `>>` for the others, or you lose what you had.", "`hostname > ~/handover.txt`, then `uname -r >> ~/handover.txt`", "`grep PRETTY_NAME /etc/os-release >> ~/handover.txt`"]
+setup = "rm -f $H/handover.txt"
+goals = [
+  { text = "The hostname is in the file", check = 'grep -qw "$(hostname)" $H/handover.txt' },
+  { text = "The kernel release is in the file", check = 'grep -qF "$(uname -r)" $H/handover.txt' },
+  { text = "The full name of the Linux distribution is in the file", check = '. /etc/os-release; grep -qF "$PRETTY_NAME" $H/handover.txt' },
+]
+solution = "hostname > ~/handover.txt\nuname -r >> ~/handover.txt\ngrep PRETTY_NAME /etc/os-release >> ~/handover.txt"
+explain = "Those three facts decide which packages, guides and bug reports apply to a machine. `hostnamectl` shows most of them on one screen."
+
 [[lessons]]
 id = "pipelines"
 title = "Pipelines"

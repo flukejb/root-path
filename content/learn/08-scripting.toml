@@ -1,0 +1,233 @@
+[variables]
+title = "Variables, quotes and exit codes"
+commands = [
+  { use = "NAME=value", does = "sets a variable. No spaces around `=`" },
+  { use = 'echo "$NAME"', does = "prints it. Keep the double quotes" },
+  { use = "$(COMMAND)", does = "is replaced by the output of a command" },
+  { use = "echo $?", does = "prints the exit code of the last command: 0 is success" },
+  { use = "A && B", does = "runs B only if A worked" },
+  { use = "A || B", does = "runs B only if A failed" },
+  { use = "export NAME=value", does = "passes a variable on to programs you start" },
+  { use = "bash -c 'COMMAND'", does = "runs a command in a new shell" },
+  { use = "date +%F", does = "prints the date as year-month-day" },
+]
+objectives = [
+  { text = "Tell success from failure, and act on it", by = ["exit-code"] },
+  { text = "Use a command's output inside another command", by = ["command-subst"] },
+  { text = "Pass settings on to programs", by = ["export-var"] },
+]
+text = '''
+A script is the commands you would type, saved in a file. What makes it more than a list is remembering values and reacting to results.
+
+## Variables
+
+`name=value` sets one, without spaces around `=`. With spaces, the shell thinks `name` is a command. Use it as `"$name"`, or `"${name}_old"` when text follows directly.
+
+## Quotes decide what the shell touches
+
+- **Double quotes** keep the text in one piece and still fill in `$name` and `$(command)`
+- **Single quotes** leave everything exactly as you typed it
+- **No quotes** means the value is split at spaces, and patterns such as `*` are expanded
+
+Put double quotes around every variable unless you have a reason not to. Most bugs in shell scripts are a missing pair of quotes.
+
+## Exit codes
+
+Every command ends with a number. **0 is success** and anything else is a failure. `$?` holds the last one. You rarely need to look, because the shell can act on it directly:
+
+- `a && b` runs b only if a worked
+- `a || b` runs b only if a failed
+- `if a; then ...` asks whether a worked
+
+Some codes tell you more: 127 is command not found, 126 is not executable, and above 128 it was ended by a signal. So 137 is 128 + 9: something killed it with `KILL`, often because it ran out of memory. You will see that number in container platforms.
+
+## Shell variables and the environment
+
+A plain variable exists only in your shell. `export` puts it in the **environment**, which every program you start gets a copy of. It's a copy, so a program can never change yours.
+
+For one command only, put it in front: `LOG_LEVEL=debug ./app`.
+'''
+demo = [
+  { say = "Set a variable and use it. No spaces around the equals sign.", run = "file='sales report.txt'; echo \"Working on $file\"" },
+  { say = "Create that file with and without quotes, and compare.", run = "mkdir -p ~/q && cd ~/q; touch $file; ls -1; echo ---; rm -f *; touch \"$file\"; ls -1", note = "Without quotes you get two files. With quotes, the one you meant." },
+  { say = "`$(...)` runs a command and puts its output there.", run = "echo \"This is $(hostname), and today is $(date +%A)\"" },
+  { say = "Did the last command work? Ask for its exit code.", run = "grep -q student /etc/passwd; echo $?", note = "0 means it found something." },
+  { say = "Use the result directly with `&&` and `||`.", run = "grep -q zorro /etc/passwd && echo 'has an account' || echo 'no account'" },
+  { say = "A plain variable isn't visible to programs you start. Exported ones are.", run = "A=1; export B=2; bash -c 'echo \"A is [$A], B is [$B]\"'", note = "The single quotes make sure the new shell fills them in, and not yours." },
+  { say = "For one command only, put the setting in front of it.", run = "TZ=America/Chicago date; date", note = "The first uses another time zone, and the second is unaffected." },
+]
+cleanup = "rm -rf /home/student/q"
+quiz = [
+  { ask = "A container ended with exit code 137. What happened?", right = "Something killed it with signal 9, often for using too much memory", wrong = ["The command wasn't found", "It finished 137 tasks"], why = "137 is 128 + 9. Codes above 128 mean that a signal ended the program." },
+]
+
+[logic]
+title = "Decisions and loops"
+commands = [
+  { use = "chmod +x FILE", does = "makes a script runnable" },
+  { use = 'if [[ -f "$1" ]]; then ... fi', does = "does something only if a file exists. `-d` tests for a folder" },
+  { use = "for f in *.log; do ... done", does = "repeats something for every match" },
+  { use = "${f%.txt}", does = "is the value of `f` without that ending" },
+  { use = "exit 1", does = "ends a script and reports failure" },
+  { use = "bash -x SCRIPT", does = "shows every line as it runs" },
+]
+objectives = [
+  { text = "Write a script that takes arguments", by = ["script-args"] },
+  { text = "Make a script decide, and report failure properly", by = ["script-if"] },
+  { text = "Do the same thing to many files", by = ["loop-rename"] },
+]
+text = '''
+## The first line
+
+`#!/bin/bash` tells the kernel which program reads the rest. Then the file needs `chmod +x`, and you start it with its path, such as `./backup.sh`.
+
+## Arguments
+
+- `$1`, `$2` and so on are what the user typed after the name
+- `$#` is how many there are
+- `"$@"` is all of them, each kept in one piece
+- `${1:-default}` uses a default when nothing was given
+
+## if
+
+```
+if [[ -d "$1" ]]; then
+  echo "a folder"
+elif [[ -f "$1" ]]; then
+  echo "a file"
+else
+  echo "nothing there" >&2
+  exit 1
+fi
+```
+
+The spaces inside `[[ ]]` are required. Useful tests are `-f` for a file, `-d` for a folder, `-s` for a file that isn't empty, and `-z` for empty text. Compare text with `==` and numbers with `-eq`, `-gt` and `-lt`.
+
+You can also test a command directly, without brackets: `if grep -q error log; then`.
+
+## Loops
+
+```
+for f in *.log; do
+  echo "$f"
+done
+```
+
+To go through a file line by line, use `while IFS= read -r line; do ... done < file`. Don't use `for line in $(cat file)`, because it splits at every space.
+
+## Changing names
+
+- `${f%.txt}` removes an ending
+- `${f##*/}` keeps only the file name of a path
+- `${f/old/new}` replaces text
+
+## Good manners
+
+Print errors to `>&2`, and end with `exit 1` when something failed. Then other scripts, cron jobs and pipelines can tell.
+'''
+setup = '''rm -rf $H/lp; mkdir $H/lp; cd $H/lp; cat > space.sh <<'S'
+#!/bin/bash
+limit=${2:-80}
+if [[ $# -lt 1 ]]; then
+  echo "usage: $0 FOLDER [LIMIT]" >&2
+  exit 1
+fi
+used=$(df --output=pcent "$1" | tail -n 1 | tr -dc 0-9)
+if [[ $used -gt $limit ]]; then
+  echo "$1 is ${used}% full, over ${limit}%"
+  exit 1
+fi
+echo "$1 is ${used}% full, fine"
+S
+touch "report one.txt" report-two.txt; chown -R student: $H/lp'''
+cleanup = "rm -rf /home/student/lp"
+demo = [
+  { say = "A small script that warns when a disk fills up. Read it from the top.", run = "cd ~/lp; cat space.sh", note = "It takes a folder and an optional limit, 80 by default. It ends with 1 when something is wrong." },
+  { say = "Make it runnable and try it without arguments.", run = "chmod +x space.sh; ./space.sh", note = "It explains itself and fails. That's better than carrying on with an empty value.", fails = true },
+  { say = "Now with a folder.", run = "./space.sh /" },
+  { say = "Set a limit of 1 percent to see the warning. Since it fails properly, `||` can react.", run = "./space.sh / 1 || echo 'would send an alert now'", note = "This is why exit codes matter. The script doesn't need to know what happens next." },
+  { say = "Something isn't working? `bash -x` prints each line with its values filled in.", run = "bash -x ./space.sh / 2>&1 | head -n 8", note = "The lines with `+` are what really ran. It's the quickest way to debug a script." },
+  { say = "A loop, with a preview. `echo` in front shows what each step would do.", run = "for f in *.txt; do echo mv \"$f\" \"${f%.txt}.md\"; done" },
+  { say = "The names look right, so take the `echo` out.", run = "for f in *.txt; do mv \"$f\" \"${f%.txt}.md\"; done; ls", note = "The file with a space survived, because every `$f` is in quotes." },
+]
+quiz = [
+  { ask = "What is wrong with `if [[$count -gt 5]]; then`?", right = "Spaces are missing inside the brackets", wrong = ["`-gt` works only on text", "`$count` must be in single quotes"], why = "`[[` is a word of its own, so it needs a space after it, and `]]` one before it." },
+]
+
+[robust]
+title = "Scripts you can trust at 3 a.m."
+commands = [
+  { use = "set -euo pipefail", does = "stops a script at the first failure" },
+  { use = "shellcheck SCRIPT", does = "finds common mistakes" },
+  { use = "mktemp -d", does = "makes a private temporary folder" },
+  { use = "trap 'COMMAND' EXIT", does = "runs something when the script ends, whatever happens" },
+  { use = "sed -i '1a TEXT' FILE", does = "adds a line after line 1" },
+]
+objectives = [
+  { text = "Make a script stop at the first failure", by = ["strict-mode"] },
+  { text = "Let a tool find mistakes before users do", by = ["shellcheck"] },
+]
+text = '''
+A shell carries on after an error unless you tell it not to. Picture `cd /data/old` failing, followed by `rm -rf *`. The second line runs wherever the script happens to be.
+
+## Strict mode
+
+Start with this line:
+
+`set -euo pipefail`
+
+- `-e` stops when a command fails
+- `-u` stops when a variable was never set, which catches typos
+- `-o pipefail` makes a pipeline fail when any part of it does, not only the last
+
+It has gaps. `-e` ignores failures inside an `if`, and in anything before `&&` or `||`. When you **expect** a failure, say so: `grep -q x file || true`.
+
+## Clean up, whatever happens
+
+```
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+```
+
+`trap ... EXIT` runs when the script ends for any reason, even after an error. `mktemp` gives you a private place with a name nobody can guess.
+
+## Safe to run twice
+
+A good operations script is **idempotent**: a second run does no harm. Prefer `mkdir -p`, `ln -sfn`, and "add this line if it isn't there yet". Half-finished runs then stop being a problem, because you can just run it again.
+
+## One at a time
+
+A slow job started by cron can overlap with its next run. `flock -n /tmp/job.lock ./job.sh` refuses to start a second copy.
+
+## When not to use bash
+
+Use it to glue commands together. When you need nested data, real error handling or tests, Python will serve you better. Around a hundred lines is a good moment to ask.
+'''
+setup = '''rm -rf $H/rb; mkdir $H/rb; cd $H/rb; cat > publish.sh <<'S'
+#!/bin/bash
+version=1.4
+cp build/site.tar /tmp/upload/
+echo "published version $verson"
+S
+cat > better.sh <<'S'
+#!/bin/bash
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"; echo "cleaned up"' EXIT
+echo "working in a temporary folder"
+cp build/site.tar "$tmp"/
+echo "published"
+S
+chmod 755 *.sh; chown -R student: $H/rb'''
+cleanup = "rm -rf /home/student/rb"
+demo = [
+  { say = "This script has two mistakes. Can you see them?", run = "cd ~/rb; cat publish.sh" },
+  { say = "Run it and check the exit code.", run = "./publish.sh; echo \"exit code $?\"", note = "The copy failed, the version is empty because of a typo, and it still reports success. Nobody would notice." },
+  { say = "Try it in strict mode, without changing the file yet.", run = "bash -euo pipefail publish.sh; echo \"exit code $?\"", note = "Now it stops at the first problem and says so." },
+  { say = "Ask `shellcheck` to read it. It finds the typo without running anything.", run = "shellcheck publish.sh", note = "`verson` is used but never set, and `version` is set but never used. Together they point at the typo.", fails = true },
+  { say = "Here is a better pattern: strict mode, a temporary folder, and a clean-up that always runs.", run = "cat better.sh" },
+  { say = "It fails too, because the build is missing. Watch the last line.", run = "./better.sh; echo \"exit code $?\"", note = "It stopped, cleaned up after itself, and reported the failure. That is what you want at three in the morning." },
+]
+quiz = [
+  { ask = "What does `trap 'rm -rf \"$tmp\"' EXIT` do?", right = "Deletes the temporary folder when the script ends, even after an error", wrong = ["Stops people from ending the script with Ctrl+C", "Deletes the folder only if everything worked"], why = "The EXIT trap runs whenever the script ends, for whatever reason." },
+]

@@ -25,7 +25,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
-body { display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--page); color: var(--text);
+body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); background: var(--page); color: var(--text);
   font: 400 16px/1.55 Figtree, system-ui, sans-serif; }
 h1, h2, h3, h4 { font-weight: 650; line-height: 1.25; margin: 0; }
 ul { list-style: none; margin: 0; padding: 0; }
@@ -166,6 +166,42 @@ input, textarea { font: 400 16px/1.5 var(--mono); color: var(--text); background
 .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
 .go { display: flex; align-items: center; gap: 8px; }
 
+/* Lesson: text to read on the left, demo on the right */
+main.work.learn { grid-template-columns: var(--guide-lesson, clamp(400px, 40vw, 700px)) 7px minmax(0, 1fr); }
+@media (min-width: 1240px) { main.work.learn.with-outline { grid-template-columns: 256px var(--guide-lesson, clamp(400px, 34vw, 700px)) 7px minmax(0, 1fr); } }
+main.learn:not(.live) > .machine, main:not(.learn) > .stage, main.live > .stage, main:not(.learn) #toDemo { display: none; }
+.lesson-head { padding-bottom: 16px; }
+.learn .scroll { font-size: 17px; line-height: 1.6; }
+.learn .goals { margin-top: 0; } .learn .goals p { margin: 6px 0 0; font-size: 15px; color: var(--soft); }
+.teach > * { max-width: 68ch; } .teach h2, .along h2, .quiz h2 { font-size: 20px; margin: 28px 0 8px; }
+.teach p, .teach ul, .teach ol { margin: 0 0 14px; } .learn .teach ul { list-style: disc; padding-left: 22px; } .teach ol { padding-left: 24px; } .teach li { margin: 6px 0; }
+.along ol { margin: 14px 0 0; padding-left: 28px; color: var(--soft); } .along li { margin: 6px 0; } .along code { color: var(--text); }
+.question { margin: 0 0 22px; } .question > p { font-weight: 600; }
+.options { display: grid; gap: 8px; margin-bottom: 10px; } .options button { text-align: left; background: var(--card); padding: 10px 16px; font-size: 16px; font-weight: 450; }
+.options .right { border-color: var(--good); background: var(--good-bg); } .options .not { border-color: var(--warn); background: var(--warn-bg); }
+.aims { margin: 10px 0 18px; } .aims li { margin: 6px 0; padding-left: 18px; color: var(--soft); position: relative; } .aims li::before { content: ""; position: absolute; left: 0; top: .6em; width: 7px; height: 7px; border-radius: 2px; background: var(--act); }
+.commands { margin: 0; } .commands > div { padding: 10px 0; border-top: 1px solid var(--line); } .commands dt code { font-size: 15px; padding: 2px 8px; } .commands dd { margin: 5px 0 0; font-size: 16px; }
+.topics h2 { font-size: 18px; margin: 26px 0 8px; display: flex; gap: 12px; align-items: baseline; } .topics small { font-size: 14px; font-weight: 400; color: var(--soft); white-space: nowrap; }
+.guide { max-width: 920px; padding-block: 36px 64px; } .guide h1 { font-size: 34px; } .guide > p { margin: 6px 0 18px; font-size: 17px; color: var(--soft); }
+.guide .commands > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; } .guide .commands dd { margin: 0; }
+.toGuide { color: #c5c9d5; font-size: 15px; text-decoration: none; margin-left: auto; } .toGuide:hover { color: #fff; text-decoration: underline; }
+.wide { display: block; text-align: center; margin-bottom: 24px; }
+.sheet-head .aim { margin: 6px 0 0; font-size: 15px; } .sheet-head .aim strong { font-weight: 600; color: var(--text); }
+.lesson-link .name { font-weight: 600; } .lesson-link .tick { border-radius: 6px; }
+.stage { min-width: 0; min-height: 0; background: var(--term); color: #e4e6ee; }
+.demo { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto auto auto; }
+.demo-screen { min-height: 0; overflow: hidden; padding: 16px 20px 8px; }
+.caption { background: #20222b; padding: 16px 24px 12px; min-height: 148px; font-size: 18px; line-height: 1.5; }
+.caption p { margin: 0 0 8px; max-width: 78ch; } .caption .noted { color: #a9e8d2; } .caption code { background: #343744; }
+.steps { display: flex; gap: 5px; padding: 0 24px; background: #20222b; }
+.steps button { flex: 1; height: 18px; padding: 6px 0; border: 0; background: #3a3d4a content-box; border-radius: 0; } .steps button:hover { background-color: #7d8294; }
+.steps .past { background-color: #6f74d8; } .steps .now { background-color: #9aa0ff; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 24px 14px; background: #20222b; }
+.controls button:not(.primary) { color: inherit; border-color: #565a6b; } .controls .primary { background: #9aa0ff; border-color: #9aa0ff; color: #14152b; min-width: 116px; }
+.controls [aria-pressed=true] { background: #343744; border-color: #9aa0ff !important; } .place { margin: 0 auto 0 8px; color: #a9aebd; font-size: 15px; font-variant-numeric: tabular-nums; }
+.stage :focus-visible { outline-color: #fff; }
+.machine-bar #toDemo + #reset { margin-left: 0; } main:not(.learn) .machine-bar #toDemo + #reset { margin-left: auto; }
+
 /* Practice machine: always dark, like the real thing */
 .grip { cursor: col-resize; background: var(--line); touch-action: none; }
 .grip:hover, .grip:focus-visible { background: var(--act); outline: 0; }
@@ -187,14 +223,16 @@ dialog::backdrop { background: rgb(8 8 20 / .6); }
 dialog h2 { margin: 0 0 8px; font-size: 20px; } dialog p { margin: 0 0 18px; color: var(--soft); }
 dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 0; }
 
+@media (max-width: 1100px) { .total .meter { display: none; } }
 @media (max-width: 960px) {
   .hero .wrap, .body { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   aside { position: static; }
 }
 @media (max-width: 860px) {
-  main.work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); }
-  .grip { display: none; } .machine { grid-column: 1; }
-  .crumb, .total .meter { display: none; } .total { margin-left: auto; }
+  main.work, main.work.learn { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .grip { display: none; } .machine, .stage { grid-column: 1; }
+  .caption { min-height: 0; font-size: 16px; padding: 10px 16px; } .steps, .controls { padding-inline: 16px; }
+  .crumb { display: none; } .bar { gap: 10px; padding: 0 14px; } .guide .commands > div { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   .level summary { grid-template-columns: 40px minmax(0, 1fr) 20px; } .level .count { grid-column: 2; grid-row: 2; } .level summary::after { grid-column: 3; grid-row: 1; }
   .lessons a { grid-template-columns: 20px minmax(0, 1fr) auto; } .lessons a .kind { display: none; }
   .sheet-head, .scroll, .foot { padding-inline: 16px; } .sheet-head { padding-top: 14px; } .sheet-head h1 { font-size: 22px; }

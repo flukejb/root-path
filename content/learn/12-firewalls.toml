@@ -1,0 +1,193 @@
+[nft-basics]
+title = "How packets are filtered"
+commands = [
+  { use = "outside COMMAND", does = "runs a command on the other machine. It exists only in this lab" },
+  { use = "sudo nft list ruleset", does = "shows all firewall rules" },
+  { use = "sudo nft add table inet NAME", does = "creates a table" },
+  { use = "sudo nft add chain inet TABLE input '{ type filter hook input priority 0; policy accept; }'", does = "creates a chain for incoming packets" },
+  { use = "sudo nft add rule inet TABLE input tcp dport 9000 drop", does = "blocks a port" },
+  { use = "sudo nft -a list ruleset", does = "adds the handle, the number of each rule" },
+  { use = "sudo nft delete rule inet TABLE input handle N", does = "deletes one rule" },
+]
+objectives = [
+  { text = "Test from the network's side before and after a change", by = ["nft-test-outside"] },
+  { text = "Build a table and a chain", by = ["nft-table-chain"] },
+  { text = "Block one port without breaking the others", by = ["nft-drop-port"] },
+]
+text = '''
+Security groups protect a server from outside. A **host firewall** does it on the machine, also against neighbours in the same subnet. In Linux that is **netfilter**, inside the kernel. Everything else is a way to write its rules:
+
+- `nft`, the current tool, which this course uses
+- `iptables`, the older one, which you still meet everywhere
+- `ufw` on Ubuntu and `firewalld` on Red Hat, which are friendlier front ends
+
+Use one of them on a server, not two. They don't know about each other.
+
+## The path of a packet
+
+- **input**: packets for this machine
+- **output**: packets this machine sends
+- **forward**: packets passing through, on a router or a container host
+- **prerouting** and **postrouting**: before and after the routing decision, where addresses get rewritten
+
+A **chain** hooks into one of these points. A **table** is a folder for chains, and the family `inet` covers IPv4 and IPv6 together.
+
+## Rules
+
+A rule has conditions and a verdict, and is read from left to right:
+
+`tcp dport 22 ip saddr 10.4.0.0/16 accept`
+
+Rules are checked from top to bottom, and `accept`, `drop` or `reject` ends the search in that chain. When none matches, the chain's **policy** decides.
+
+- `drop` is silent, so the client waits for its timeout
+- `reject` says no at once, which is kinder to colleagues who are debugging
+
+## Watch it work
+
+Add `counter` to a rule and `nft list ruleset` shows how many packets it matched. A rule that stays at zero isn't doing what you think. `log prefix "blocked: "` writes matches to the kernel log.
+
+## Always test from the other side
+
+A test on the server itself goes over loopback and skips most of what you want to check. In this lab, `outside COMMAND` runs a command on the other machine.
+'''
+setup = '''/usr/local/sbin/lab-net-up; nft flush ruleset; systemctl stop fwdemo 2>/dev/null; systemd-run -q --unit=fwdemo --working-directory=/opt/lab/web python3 -m http.server 7300; for i in $(seq 40); do ss -tln | grep -q :7300 && break; sleep 0.1; done'''
+cleanup = "systemctl stop fwdemo; nft flush ruleset"
+demo = [
+  { say = "A web server runs on port 7300. First prove that it works from the other machine.", run = "outside curl -sm 2 http://10.20.0.10:7300/", note = "Good. If it fails later, we know it was our rule." },
+  { say = "Are there any rules yet?", run = "sudo nft list ruleset", note = "None. Without rules, everything is allowed." },
+  { say = "Create a table, and a chain that hooks into `input`.", run = "sudo nft add table inet demo; sudo nft add chain inet demo input '{ type filter hook input priority 0; policy accept; }'", note = "The single quotes keep the shell away from the braces and semicolons." },
+  { say = "Add a rule that blocks the port, with a counter so we can watch it.", run = "sudo nft add rule inet demo input tcp dport 7300 counter drop" },
+  { say = "Test again from outside.", run = "outside curl -sm 2 http://10.20.0.10:7300/ || echo 'no answer'", note = "It waited two seconds. `drop` gives no reply, so the client can't know what happened." },
+  { say = "Look at the counter.", run = "sudo nft list ruleset", note = "The packets are being counted, so this is the rule that blocks it." },
+  { say = "To remove a rule you need its handle, a number that `-a` shows.", run = "sudo nft -a list chain inet demo input | grep 7300; sudo nft delete rule inet demo input handle $(sudo nft -a list chain inet demo input | awk '/7300/{print $NF}')" },
+  { say = "And it works again.", run = "outside curl -sm 2 http://10.20.0.10:7300/" },
+]
+quiz = [
+  { ask = "Your new rule seems to do nothing. What is the best first check?", right = "Whether its counter goes up while you test", wrong = ["Whether the server needs a reboot", "Whether the rule is written in capitals"], why = "At zero, the packets don't reach the rule. An earlier rule may be taking them, or the conditions don't match." },
+]
+
+[nft-stateful]
+title = "Default deny, done safely"
+commands = [
+  { use = "sudo nft add rule inet TABLE input iif lo accept", does = "lets the machine talk to itself" },
+  { use = "sudo nft add rule inet TABLE input ct state established,related accept", does = "lets replies in" },
+  { use = "sudo nft chain inet TABLE input '{ policy drop; }'", does = "blocks everything that no rule allows" },
+  { use = "sudo nft add rule inet TABLE input ip saddr '{ A, B }' tcp dport 9000 accept", does = "allows a port for some addresses only" },
+  { use = "sudo nft list ruleset | sudo tee /etc/nftables.conf", does = "saves the rules for the next boot" },
+]
+objectives = [
+  { text = "Build a firewall that blocks everything except what you allow", by = ["nft-default-deny"] },
+  { text = "Allow a port only for certain addresses", by = ["nft-set-source"] },
+  { text = "Keep the rules after a reboot", by = ["nft-persist"] },
+]
+text = '''
+Blocking bad things one by one never ends. So turn it around: block everything, then allow what you need.
+
+## The two rules everyone forgets
+
+With policy `drop`, the machine can no longer do some things you take for granted:
+
+- **Replies.** You start a connection, and the answer arrives as an incoming packet. `ct state established,related accept` lets in packets that belong to connections the kernel already knows. That is what makes a firewall **stateful**.
+- **Itself.** Many programs talk to each other over loopback. `iif lo accept` keeps that working.
+
+Then come your services, one rule each.
+
+If you use IPv6, also allow ICMPv6. IPv6 needs it to find its neighbours, so without it the connection stops working after a while.
+
+## Compare it with AWS
+
+- **Security groups** are stateful, like the rule above. You only allow, and replies pass by themselves.
+- **NACLs** are stateless. They have no memory, so you must allow the replies too, on ports 1024 to 65535.
+
+## Don't lock yourself out
+
+You are changing the thing you are connected through. Before you do it over SSH:
+
+1. Add the rule for SSH **first**, and set the policy to `drop` **last**.
+2. Give yourself a way back, for example `sudo systemd-run --on-active=5min nft flush ruleset`. If you lose the connection, the rules disappear after five minutes. If all is well, stop that timer.
+3. Keep your session open, and test with a **new** one.
+
+## Sets
+
+A set holds many addresses or ports in one rule: `ip saddr { 10.4.1.5, 10.4.2.0/24 } tcp dport 5432 accept`. It's faster than many rules, and easier to read.
+
+## Keep them
+
+Rules live in memory. `/etc/nftables.conf` is loaded at boot when the `nftables` service is enabled. Put `flush ruleset` at its top, and check it with `sudo nft -c -f FILE` before you load it. On a machine with Docker, be careful with that flush, because it deletes Docker's rules as well.
+'''
+setup = '''/usr/local/sbin/lab-net-up; systemctl start lab-web; nft flush ruleset; for p in 7300 7400; do systemctl stop fw-$p 2>/dev/null; systemd-run -q --unit=fw-$p --working-directory=/opt/lab/web python3 -m http.server $p; done; for i in $(seq 40); do ss -tln | grep -q :7300 && ss -tln | grep -q :7400 && break; sleep 0.1; done; nft add table inet demo; nft add chain inet demo input '{ type filter hook input priority 0; policy accept; }' '''
+cleanup = "systemctl stop fw-7300 fw-7400; nft flush ruleset"
+demo = [
+  { say = "An empty chain with policy accept is ready. Allow our service first: port 7300.", run = "sudo nft add rule inet demo input tcp dport 7300 accept" },
+  { say = "Now close the door: set the policy to drop. We leave out two rules on purpose.", run = "sudo nft chain inet demo input '{ policy drop; }'" },
+  { say = "From outside, 7300 answers and 7400 doesn't.", run = "outside curl -sm 1 http://10.20.0.10:7300/; outside curl -sm 1 http://10.20.0.10:7400/ || echo '7400 blocked'", note = "This looks finished. It isn't." },
+  { say = "Try to reach another server from here.", run = "curl -sm 2 http://web.lab/ || echo 'no answer'", note = "Your request goes out, but the reply is dropped on its way in." },
+  { say = "Let in replies to connections that we started.", run = "sudo nft insert rule inet demo input ct state established,related accept; curl -sm 2 http://web.lab/", note = "Working. `insert` puts the rule at the top, where most packets will match it." },
+  { say = "And the machine talking to itself?", run = "curl -sm 1 http://127.0.0.1:7400/ || echo 'blocked too'; sudo nft insert rule inet demo input iif lo accept; curl -sm 1 http://127.0.0.1:7400/", note = "Loopback goes through the firewall as well, so it needs its own rule." },
+  { say = "This is the complete pattern. Loopback, replies, services, and drop for the rest.", run = "sudo nft list ruleset" },
+]
+quiz = [
+  { ask = "You allow port 443 in a NACL, inbound only. Clients still can't connect. Why?", right = "NACLs are stateless, so the replies need an outbound rule", wrong = ["NACLs allow only port 80 by default", "The security group replaces the NACL"], why = "The replies leave on high port numbers. A security group would have let them out by itself." },
+]
+
+[nat-iptables]
+title = "NAT, and reading iptables"
+commands = [
+  { use = "sudo nft add rule ip nat prerouting tcp dport 80 redirect to :8080", does = "sends one port to another" },
+  { use = "sudo iptables -L INPUT -n -v --line-numbers", does = "lists rules in order, with packet counters" },
+  { use = "sudo iptables -S INPUT", does = "prints the rules as commands" },
+  { use = "sudo iptables -A INPUT -p tcp --dport 9000 -j DROP", does = "adds a rule at the end" },
+  { use = "sudo iptables -I INPUT -p tcp --dport 8080 -j ACCEPT", does = "puts a rule at the top" },
+  { use = "sudo iptables -D INPUT 2", does = "deletes rule number 2" },
+]
+objectives = [
+  { text = "Send traffic for one port to another", by = ["nft-redirect"] },
+  { text = "Read and write basic iptables rules", by = ["iptables-drop"] },
+  { text = "Find out why a rule has no effect", by = ["iptables-order"] },
+]
+text = '''
+## NAT
+
+**NAT** rewrites addresses while packets pass through. There are two directions:
+
+- **Source NAT**, or **masquerade**: many machines leave through one address. Your home router does this, and so does an AWS NAT gateway.
+- **Destination NAT**: traffic for one address or port goes to another. This is how `docker run -p 8080:80` works.
+
+The kernel remembers each connection and undoes the change on the replies, so you write a rule for one direction only.
+
+To pass packets between networks you need `net.ipv4.ip_forward=1`, rules in `forward` that allow it, and the NAT rule. When a homemade router doesn't work, it's nearly always one of these three. On an EC2 instance there is a fourth: turn off the **source/destination check**.
+
+## iptables
+
+On current systems, `iptables` is only another way to write netfilter rules, but you will meet its syntax in scripts, in old guides and on every Kubernetes node.
+
+`iptables -A INPUT -p tcp --dport 22 -s 10.4.0.0/16 -j ACCEPT`
+
+- `-A` appends at the end, `-I` inserts at the top, `-D` deletes
+- `INPUT`, `OUTPUT` and `FORWARD` are the chains, in capitals
+- `-j` is the verdict
+
+Two ways to list rules: `iptables -S` prints them as commands, and `iptables -L -n -v --line-numbers` shows them as a table with packet counters.
+
+## Order
+
+The first match wins. A rule that allows something **below** a rule that blocks it never gets a packet. The counters show it: the upper rule grows, and the lower one stays at 0.
+
+## Container hosts
+
+Docker and Kubernetes write many rules of their own. Published Docker ports skip `INPUT` altogether, because they are forwarded. So a rule there, or in `ufw`, won't protect them. Use the chain `DOCKER-USER`, or publish on `127.0.0.1` only.
+'''
+setup = '''/usr/local/sbin/lab-net-up; nft flush ruleset; systemctl stop fwdemo 2>/dev/null; systemd-run -q --unit=fwdemo --working-directory=/opt/lab/web python3 -m http.server 7300; for i in $(seq 40); do ss -tln | grep -q :7300 && break; sleep 0.1; done; iptables -A INPUT -p tcp -m multiport --dports 7000:7999 -j DROP; iptables -A INPUT -p tcp --dport 7300 -j ACCEPT'''
+cleanup = "systemctl stop fwdemo; iptables -F; nft flush ruleset"
+demo = [
+  { say = "Somebody allowed port 7300 here, but it doesn't work.", run = "outside curl -sm 1 http://10.20.0.10:7300/ || echo 'no answer'" },
+  { say = "List the rules in order, with their packet counters.", run = "sudo iptables -L INPUT -n -v --line-numbers", note = "Rule 1 drops the whole range and has counted packets. Rule 2 allows 7300 and is at zero, because nothing gets that far." },
+  { say = "Move it: delete rule 2, and insert it at the top.", run = "sudo iptables -D INPUT 2; sudo iptables -I INPUT -p tcp --dport 7300 -j ACCEPT; sudo iptables -S INPUT" },
+  { say = "Test from outside.", run = "outside curl -sm 1 http://10.20.0.10:7300/" },
+  { say = "Next, NAT. People should be able to use port 81, while the program stays on 7300.", run = "sudo iptables -t nat -A PREROUTING -p tcp --dport 81 -j REDIRECT --to-ports 7300; outside curl -sm 1 http://10.20.0.10:81/", note = "The port is changed before the filter rules see the packet. So the rule for 7300 is the one that lets it in." },
+  { say = "Both tools write to the same place. Look at it with `nft`.", run = "sudo nft list table ip nat", note = "Your iptables rule, in nft's words." },
+]
+quiz = [
+  { ask = "You block port 8080 with `ufw`, but a container published with `-p 8080:80` still answers. Why?", right = "Docker forwards those packets, so they never pass the input rules", wrong = ["`ufw` needs a reboot first", "Docker uses UDP for published ports"], why = "Published ports take the forward path. Use the `DOCKER-USER` chain, or publish on `127.0.0.1`." },
+]

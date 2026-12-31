@@ -1,4 +1,5 @@
-"""Loads and validates the course from content/*.toml."""
+"""Loads and validates the course from content/*.toml, and its lessons from content/learn."""
+import json
 import re
 import tomllib
 
@@ -9,6 +10,11 @@ EXERCISE_KEYS = {
     "id", "title", "prompt", "hints", "setup", "ran", "any_exit", "check",
     "answer", "accept", "replies", "goals", "tools", "solution", "explain",
 }
+
+
+LEARN_DIR = CONTENT_DIR / "learn"
+RECORDINGS = LEARN_DIR / "recordings.json"  # written by tests/lessons.py
+LEARN_KEYS = {"title", "commands", "objectives", "text", "setup", "cleanup", "demo", "quiz"}
 
 
 class CourseError(Exception):
@@ -43,7 +49,63 @@ def load(directory=CONTENT_DIR):
         levels.append(level)
     if not levels:
         raise CourseError(f"no course files in {directory}")
+    add_lessons(levels)
     return levels
+
+
+def add_lessons(levels):
+    """Attach the teaching from content/learn to the lessons it belongs to."""
+    lessons = {ls["id"]: ls for lv in levels for ls in lv["lessons"]}
+    exercises = set(index(levels))
+    recordings = json.loads(RECORDINGS.read_text()) if RECORDINGS.exists() else {}
+    for path in sorted(LEARN_DIR.glob("*.toml")):
+        with open(path, "rb") as fh:
+            taught = tomllib.load(fh)
+        for lesson_id, learn in taught.items():
+            where = f"learn/{path.name}: {lesson_id}"
+            if lesson_id not in lessons or "learn" in lessons[lesson_id]:
+                raise CourseError(f"{where}: no such lesson, or taught twice")
+            if unknown := set(learn) - LEARN_KEYS:
+                raise CourseError(f"{where}: unknown keys {sorted(unknown)}")
+            for key in ("title", "commands", "objectives", "text", "demo"):
+                if not learn.get(key):
+                    raise CourseError(f"{where}: missing {key}")
+            for goal in learn["objectives"]:
+                if set(goal) != {"text", "by"} or not goal["by"] or not set(goal["by"]) <= exercises:
+                    raise CourseError(f"{where}: an objective needs text, and by: the exercises that prove it")
+            proven = {ex_id for goal in learn["objectives"] for ex_id in goal["by"]}
+            if unproven := {ex["id"] for ex in lessons[lesson_id]["exercises"]} - proven:
+                raise CourseError(f"{where}: no objective for {sorted(unproven)}")
+            for command in learn["commands"]:
+                if set(command) != {"use", "does"}:
+                    raise CourseError(f"{where}: a command needs use and does")
+            for step in learn["demo"]:
+                if not {"say", "run"} <= set(step) <= {"say", "run", "note", "fails"}:
+                    raise CourseError(f"{where}: a demo step needs say and run")
+            for question in learn.get("quiz", []):
+                if set(question) != {"ask", "right", "wrong", "why"} or not question["wrong"]:
+                    raise CourseError(f"{where}: a question needs ask, right, wrong and why")
+            learn["recording"] = recordings.get(lesson_id, [])
+            lessons[lesson_id]["learn"] = learn
+
+
+def recorded(learn):
+    """Whether the recording was made from the commands the lesson has now."""
+    return [r["run"] for r in learn["recording"]] == [s["run"] for s in learn["demo"]]
+
+
+def public_learn(learn):
+    if not learn:
+        return None
+    words = len(learn["text"].split()) + sum(len((s["say"] + " " + s.get("note", "")).split()) for s in learn["demo"])
+    return {
+        "title": learn["title"], "commands": learn["commands"], "objectives": learn["objectives"], "text": learn["text"].strip(), "quiz": learn.get("quiz", []),
+        "minutes": max(2, round(words / 170 + len(learn["demo"]) / 12)),
+        "demo": [
+            {"say": step["say"], "note": step.get("note", ""), "run": step["run"], "prompt": rec["prompt"], "out": rec["out"]}
+            for step, rec in zip(learn["demo"], learn["recording"])
+        ] if recorded(learn) else [],
+    }
 
 
 def index(levels):
@@ -63,7 +125,7 @@ def public(levels):
             "lessons": [
                 {
                     "id": ls["id"], "title": ls["title"], "intro": ls["intro"].strip(),
-                    "optional": ls.get("optional", False),
+                    "optional": ls.get("optional", False), "learn": public_learn(ls.get("learn")),
                     "exercises": [
                         {
                             "id": ex["id"], "title": ex["title"], "prompt": ex["prompt"].strip(),

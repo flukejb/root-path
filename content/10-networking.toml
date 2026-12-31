@@ -134,3 +134,37 @@ setup = "rm -f /tmp/web.pcap; /usr/local/sbin/lab-net-up; systemctl start lab-we
 check = '''[ "$(tcpdump -nr /tmp/web.pcap port 80 2>/dev/null | wc -l)" -ge 4 ]'''
 solution = "sudo tcpdump -i eth0 -Z root -c 4 -w /tmp/web.pcap port 80 &\nsleep 2\ncurl -s http://web.lab/\nsleep 1"
 explain = "Read it back with `tcpdump -nr /tmp/web.pcap`. The first three packets are the TCP handshake: `[S]`, `[S.]`, `[.]`. If you see only `[S]` repeating, nothing is answering."
+
+[[lessons]]
+id = "certificates"
+title = "TLS certificates"
+intro = '''
+- `openssl x509 -noout -subject -enddate -in FILE` shows who a certificate is for and when it ends
+- `openssl x509 -noout -ext subjectAltName -in FILE` lists the names it covers
+- `openssl s_client -connect HOST:443 -servername NAME </dev/null` shows what a live server sends
+- After renewing one, reload the service
+'''
+[[lessons.exercises]]
+id = "cert-expiry"
+title = "Which certificate runs out first?"
+prompt = "`~/certs` holds the certificates of three services: `shop.crt`, `mail.crt` and `vpn.crt`. One of them expires within days and has to be renewed today. Which file is it?"
+tools = ["openssl x509 -noout -enddate -in FILE"]
+hints = ["`openssl x509 -noout -enddate -in ~/certs/shop.crt` shows when that one ends.", "Do the same for the other two and compare. `date` shows today."]
+setup = '''rm -rf $H/certs; mkdir $H/certs; cd $H/certs; for c in shop:200 mail:5 vpn:90; do openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -out ${c%:*}.crt -days ${c#*:} -subj /CN=${c%:*}.lab 2>/dev/null; done; chown -R student: $H/certs'''
+check = "true"
+accept = ["mail.crt", "mail", "~/certs/mail.crt", "/home/student/certs/mail.crt"]
+solution = '''for f in ~/certs/*.crt; do echo $f; openssl x509 -noout -enddate -in $f; done
+ls ~/certs'''
+explain = "For monitoring, `openssl x509 -checkend 1209600` fails when a certificate has less than two weeks left. Point it at the running service and not only at the file, because a renewed file doesn't help until the service reloads it."
+
+[[lessons.exercises]]
+id = "cert-names"
+title = "Works for one name, not the other"
+prompt = "Browsers accept `https://shop.example.lab` but warn about one other name that uses the same certificate, `~/web.crt`. The site is reached as `shop.example.lab`, `www.example.lab` and `api.example.lab`. Which of the three is **missing** from the certificate?"
+tools = ["openssl x509 -noout -ext subjectAltName -in FILE"]
+hints = ["The names a certificate covers are in its `subjectAltName`.", "`openssl x509 -noout -ext subjectAltName -in ~/web.crt`"]
+setup = '''openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -out $H/web.crt -days 90 -subj /CN=shop.example.lab -addext 'subjectAltName=DNS:shop.example.lab,DNS:api.example.lab' 2>/dev/null; chown student: $H/web.crt'''
+accept = ["www.example.lab", "www"]
+solution = '''openssl x509 -noout -ext subjectAltName -in ~/web.crt
+echo www.example.lab'''
+explain = "Order a new certificate with all three names. A wildcard, `*.example.lab`, would cover them too, but not `example.lab` itself."

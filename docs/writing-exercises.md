@@ -23,6 +23,8 @@ Instead of `check`, or as well as it:
 - `replies = { "wrong answer" = "..." }` answers likely mistakes with something more useful than "no".
 - `goals = [{ text = "...", check = "..." }]` is a list of objectives. Each has its own check and ticks off by itself.
 
+List the new exercise under an objective of its lesson too, or the app won't start. Every command it needs must be taught by then. See [Writing lessons](writing-lessons.md).
+
 A lesson can have its own `setup`, which runs before the one of each exercise in it. A level has a `track`, the heading it appears under on the course page. A lesson with `optional = true` is never suggested as the next step.
 
 Then test it on a separate machine, by exercise or level id. With no ids it plays the whole course.

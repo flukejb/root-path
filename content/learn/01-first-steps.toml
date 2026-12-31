@@ -1,0 +1,177 @@
+[where-am-i]
+title = "The prompt, moving around and first files"
+commands = [
+  { use = "whoami", does = "prints your user name" },
+  { use = "id", does = "shows your user number and your groups" },
+  { use = "hostname", does = "prints the name of the machine" },
+  { use = "uname -r", does = "prints the version of the running kernel" },
+  { use = "pwd", does = "prints the folder you are in" },
+  { use = "cd FOLDER", does = "goes to a folder. `cd ..` goes up one, and `cd` alone goes home" },
+  { use = "ls FOLDER", does = "lists what is in a folder" },
+  { use = "ls -l", does = "adds permissions, owner, size and date" },
+  { use = "ls -a", does = "includes hidden files, whose names start with a dot" },
+  { use = "ls -t", does = "sorts by time, newest first" },
+  { use = "cat FILE", does = "prints a file" },
+  { use = "date", does = "prints the date and time" },
+  { use = "sudo COMMAND", does = "runs one command as root" },
+]
+objectives = [
+  { text = "Tell who you are, where you are and which machine you are on", by = ["whoami", "pwd", "hostname-answer"] },
+  { text = "Move around and list files, including hidden ones", by = ["ls-root", "cd-log", "ls-hidden"] },
+  { text = "See which file in a folder changed last", by = ["what-changed"] },
+]
+text = '''
+Every later lesson builds on these few commands. If you use a shell every day, watch the demo and go straight to the exercises.
+
+## What the prompt tells you
+
+`student@lab:~$` has four parts: the **user**, the **machine**, the **folder** you are in, and a sign. `$` means an ordinary user and `#` means root. Read it before you press Enter on anything risky. Plenty of outages began in the wrong window.
+
+## The shape of a command
+
+`ls -l /etc` is a command, an option and an argument, with spaces in between. Upper and lower case matter everywhere, in commands, options and file names.
+
+## One command as root
+
+An ordinary user can't change system files. Put `sudo` in front of a command to run just that one as **root**, the administrator. On this practice machine it never asks for a password. Use it when you need it, and not out of habit.
+
+## Typing less
+
+- **Tab** completes names. Press it twice to see the choices.
+- **Up arrow** brings back earlier commands, and **Ctrl+R** searches them
+- **Ctrl+C** stops what is running, and **Ctrl+L** clears the screen
+- **Ctrl+A** and **Ctrl+E** jump to the start and the end of the line
+
+## Reading a long listing
+
+`ls` only gives names. In `ls -l`, each line starts with the type and permissions, then owner, group, size, date and name. Names that start with a dot are left out until you add `-a`. They are ordinary files. The dot only keeps them out of the way. `-t` sorts by time with the newest first, which is a quick way to see what changed last.
+'''
+setup = '''rm -rf $H/tour; mkdir -p $H/tour/logs; cd $H/tour; echo "welcome" > readme.txt; echo "TOKEN=example" > .settings; head -c 3000 /dev/zero > logs/app.log; touch -d '3 days ago' readme.txt; touch -d '2 hours ago' .settings; chown -R student: $H/tour'''
+cleanup = "rm -rf /home/student/tour"
+demo = [
+  { say = "Who am I, and on which machine?", run = "whoami; hostname", note = "Two commands on one line, with a semicolon in between." },
+  { say = "`id` tells you more: your number and your groups.", run = "id", note = "The `sudo` group is what lets this user run commands as root." },
+  { say = "Which kernel is running?", run = "uname -r", note = "You will need this number when you look up a bug or a guide." },
+  { say = "Where am I, and what is here? Go into a folder and look around.", run = "pwd; cd tour; pwd; ls", note = "`cd` prints nothing when it works. `pwd` proves that we moved." },
+  { say = "Ask for more: `-l` for the long format and `-a` for hidden files.", run = "ls -la", note = "Now `.settings` shows up. Dot files often hold the configuration you are looking for." },
+  { say = "Which file changed last? Add `-t` to sort by time, newest first.", run = "ls -lat", note = "The folder itself and `logs` are new. Of the files, `.settings` changed last, and plain `ls` wouldn't have shown it." },
+  { say = "Print that file with `cat`.", run = "cat .settings" },
+  { say = "Some folders are only for root. `sudo` runs one command with that right.", run = "ls /root; sudo ls -a /root", note = "Refused first, then allowed. Only that one command ran as root." },
+]
+quiz = [
+  { ask = "The prompt ends in `#`. What does that tell you?", right = "You are root, so nothing will stop a mistake", wrong = ["The last command failed", "The line is a comment and will be ignored"], why = "`$` is an ordinary user and `#` is root. Take an extra second before you press Enter." },
+]
+
+[following-paths]
+title = "The file tree, links and $PATH"
+commands = [
+  { use = "readlink -f PATH", does = "follows every link and prints the real path" },
+  { use = "echo $PATH", does = "shows the folders searched for programs, in order" },
+  { use = "type NAME", does = "says what a command is: a program, an alias or part of the shell" },
+  { use = "type -a NAME", does = "lists every match, in the order the shell would pick them" },
+]
+objectives = [
+  { text = "Follow a chain of links to the real file", by = ["link-chain"] },
+  { text = "Work out which copy of a program runs when you type its name", by = ["wrong-version"] },
+]
+text = '''
+Everything on Linux hangs off a single tree that starts at `/`. There are no drive letters. A second disk just shows up as a folder somewhere in the tree.
+
+## The folders you will use most
+
+- `/etc` holds settings, nearly all of them plain text
+- `/var` holds data that grows: logs in `/var/log`, databases and caches in `/var/lib` and `/var/cache`
+- `/usr` holds installed programs, and `/usr/local` the ones an admin added by hand
+- `/opt` and `/srv` often hold third-party applications and the data they serve
+- `/home` holds people's files, and `/root` is root's own home
+- `/tmp` is scratch space, and is usually emptied at boot
+
+## Absolute and relative
+
+A path that starts with `/` is **absolute** and means the same thing wherever you are. Any other path is **relative**, and starts from the folder you are in. In scripts and scheduled jobs, use absolute paths, because you can't be sure which folder they start in.
+
+## Links
+
+A **symbolic link** is a small file that says "look over there instead". Links are how servers switch between versions without moving anything: `current` points at `release-42`, and tomorrow at `release-43`. Links can point to other links, so find the real file before you edit.
+
+## How the shell finds a program
+
+When you type `curl`, the shell checks in this order:
+
+1. Is it an **alias** or a function?
+2. Is it **built into** the shell?
+3. Is there a program with that name in one of the folders in `$PATH`? The first one found wins.
+
+That third step explains a lot of confusion. You upgrade a program, but an older copy sits in a folder that is searched earlier. Scheduled jobs often have a shorter `$PATH` than you do, which is why a script can work by hand and fail at night.
+'''
+setup = '''rm -rf /srv/site $H/site-settings; mkdir -p /srv/site/{v41,v42}; echo "theme = dark" > /srv/site/v42/site.ini; echo "theme = light" > /srv/site/v41/site.ini; ln -s v42 /srv/site/current; ln -s /srv/site/current/site.ini $H/site-settings'''
+cleanup = "rm -rf /srv/site /home/student/site-settings"
+demo = [
+  { say = "Where am I? `pwd` prints the full path of the current folder.", run = "pwd" },
+  { say = "Move with an absolute path. This works from anywhere.", run = "cd /var/log", note = "The prompt now shows the new folder. `cd` prints nothing when it works." },
+  { say = "Two dots mean one level up. This path is relative, so it depends on where you are.", run = "cd ..", note = "We went from `/var/log` to `/var`. `cd` with nothing after it takes you home." },
+  { say = "Back home, there is a file called `site-settings`. What is it really?", run = "cd; ls -l site-settings", note = "The `l` at the start and the arrow mean it's a link. But that path may contain another link." },
+  { say = "Look at the folder it points through.", run = "ls -l /srv/site", note = "`current` is a link too, and it points to `v42`. Following links by hand gets tiring." },
+  { say = "`readlink -f` follows every link and prints where you end up.", run = "readlink -f site-settings", note = "That's the real file. Edit it there and you know exactly which version you changed." },
+  { say = "Now programs. `$PATH` is the list of folders the shell searches, separated by colons.", run = "echo $PATH", note = "It searches from left to right, so `/usr/local/bin` comes before `/usr/bin`." },
+  { say = "`type -a` lists everything the shell knows under a name, in the order it would pick them.", run = "type -a ls", note = "Here `ls` is an alias first, which adds colors, and then a program. The first line is what runs." },
+]
+quiz = [
+  { ask = "You type `backup` and the old version runs, though the new one is installed. What is the most likely reason?", right = "Another copy is in a folder that comes earlier in `$PATH`", wrong = ["The new version needs a reboot first", "The file permissions of the new version are wrong"], why = "The shell runs the first match it finds. `type -a backup` shows all the copies, in order." },
+  { ask = "Which path is relative?", right = "`logs/today.log`", wrong = ["`/var/log/syslog`", "`~/notes.txt`"], why = "It doesn't start at `/`, so it depends on the folder you are in. The shell turns `~` into an absolute path to your home." },
+]
+
+[getting-help]
+title = "Finding answers without a browser"
+commands = [
+  { use = "man NAME", does = "opens the manual. `/word` searches, `n` goes to the next match, `q` leaves" },
+  { use = "man -k 'SOME WORDS'", does = "searches the one-line summaries of all manuals" },
+  { use = "NAME --help", does = "prints a short summary of the options" },
+  { use = "help NAME", does = "explains a command that is part of the shell" },
+  { use = "du -sh FOLDER", does = "adds up the size of a folder, in readable units" },
+]
+objectives = [
+  { text = "Find a command when you know the job but not the name", by = ["find-the-tool"] },
+  { text = "Look up options and combine them", by = ["ls-by-size"] },
+  { text = "Tell programs from commands that are part of the shell", by = ["sudo-cd"] },
+]
+text = '''
+Nobody remembers every option. Experienced admins are quick at looking things up, and they do it on the server itself, because that shows the version they are actually using.
+
+## Three places to look
+
+- `NAME --help` gives a quick summary. Start here when you know the command and just forgot an option.
+- `man NAME` is the full manual. Go here when you need to know exactly what something does.
+- `man -k WORDS` searches the one-line descriptions of all manuals. Use it when you don't know the name of the tool.
+
+## Reading a manual page
+
+The **SYNOPSIS** near the top shows how to put the command together:
+
+- `[square brackets]` are optional
+- `...` means you can give several
+- `a | b` means one or the other
+- UPPERCASE or underlined words are for you to fill in
+
+Then search instead of reading from top to bottom. Type `/` and a word, press Enter, and use `n` for the next match. `q` gets you out.
+
+## Options
+
+Most options have a short and a long form, such as `-a` and `--all`. Short ones can be joined, so `-l -a` is the same as `-la`. Use short forms when you type, and long forms in scripts, where the next person has to read them.
+
+## Programs and builtins
+
+Most commands are programs: files on disk that the shell starts. A few are **builtins**, handled by the shell itself, because they change the shell's own state. Builtins often have no manual page of their own, so use `help NAME` for them.
+'''
+demo = [
+  { say = "You want to see how much **space** a folder uses, but don't know the command. Search the manual summaries.", run = "man -k 'space usage'", note = "The one for file space is `du`. Ubuntu ships two versions of it, so it appears as `gnudu` and `rust-du`. The 1 in brackets means a normal command." },
+  { say = "Now get the short version of how it works. `head` keeps only the first lines.", run = "du --help | head -n 12", note = "The line that starts with Usage shows the pattern: the command, then options, then files." },
+  { say = "`grep` can pick out the options you care about. We want readable sizes, and one total.", run = "du --help | grep -E 'human|summarize'", note = "Two options: `-h` for human-readable, and `-s` for a single total." },
+  { say = "Put them together and try it.", run = "du -sh /usr/share/man", note = "One line, in units you can read." },
+  { say = "What kind of command is `du`? `type` tells you.", run = "type du", note = "It's a file on disk, and \"hashed\" only means the shell remembers where it found it. So it has a manual page and works with `sudo`." },
+  { say = "Compare that with `umask`, which sets the permissions of new files.", run = "type umask", note = "This one is part of the shell. There's no separate program to start." },
+  { say = "For commands like that, use `help`.", run = "help umask | head -n 6", note = "The same kind of information, from the shell itself." },
+]
+quiz = [
+  { ask = "In a manual page you see `cp [OPTION]... SOURCE DEST`. What do the square brackets mean?", right = "The options may be left out", wrong = ["You have to type the brackets", "Exactly one option is required"], why = "Brackets mark optional parts, and the dots after them mean you can give more than one." },
+]

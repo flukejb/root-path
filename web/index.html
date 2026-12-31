@@ -13,6 +13,7 @@
   <button id="outlineToggle" class="icon" aria-label="Course outline" aria-controls="outline" aria-expanded="false"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
   <a class="brand" href="#/"><img src="/web/icon.svg" alt="" width="26" height="26">{{APP_NAME}}</a>
   <nav class="crumb" id="crumb" aria-label="Where you are"></nav>
+  <a class="toGuide" href="#/commands">Commands</a>
   <div class="total" id="total"></div>
 </header>
 <main id="main" class="home">
@@ -20,9 +21,11 @@
   <nav id="outline" class="outline" aria-label="Course outline"></nav>
   <section id="sheet" class="sheet" aria-label="Exercise"></section>
   <div id="grip" class="grip" role="separator" aria-orientation="vertical" aria-label="Resize panes" tabindex="0"></div>
+  <section id="stage" class="stage" aria-label="Demo"></section>
   <section class="machine" aria-label="Practice machine">
     <div class="machine-bar">
       <span id="lamp" class="lamp"></span><span id="lampText">Connecting</span>
+      <button id="toDemo" class="quiet">Back to the demo</button>
       <button id="reset" class="quiet">Reset machine</button>
     </div>
     <div class="screen"><div id="term"></div><div id="cover" class="cover" hidden></div></div>

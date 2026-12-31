@@ -1,0 +1,223 @@
+[creating]
+title = "Folders, copies and backups"
+commands = [
+  { use = "mkdir -p a/b/c", does = "makes a folder and any missing parents" },
+  { use = "touch FILE", does = "makes an empty file, or updates the date of an existing one" },
+  { use = "cp FROM TO", does = "copies a file" },
+  { use = "cp -r FROM TO", does = "copies a folder, with new dates" },
+  { use = "cp -a FROM TO", does = "copies a folder and keeps dates, permissions and links" },
+  { use = "mv FROM TO", does = "moves or renames" },
+  { use = "tree FOLDER", does = "draws the folders and files as a tree" },
+  { use = "diff -r OLD NEW", does = "compares two folders. No output means no difference" },
+  { use = "echo {a,b}/{1,2}", does = "shows what the shell makes of a pattern before you use it" },
+]
+objectives = [
+  { text = "Build a whole folder tree in one command", by = ["env-tree"] },
+  { text = "Make a copy that keeps dates, permissions and links", by = ["faithful-copy"] },
+  { text = "Rename files in a safe order, without losing any", by = ["rotate-by-hand"] },
+]
+text = '''
+Four commands cover most file work: `mkdir`, `touch`, `cp` and `mv`. They are quiet and quick, and they don't ask before overwriting. So the habit to learn is checking first.
+
+## The shell goes first
+
+Before a command starts, the shell rewrites your line. It fills in variables, patterns such as `*.log`, and **braces**:
+
+- `{dev,qa}` becomes two words
+- `{1..5}` becomes five
+- `{a,b}/{x,y}` becomes every combination
+
+`mkdir` never sees the braces, only the finished list. That's why you can put `echo` in front of anything to preview what will really run.
+
+## A copy isn't always a backup
+
+`cp -r` copies the contents, but the new files belong to you and carry today's date. For a backup you want `cp -a`, which means archive. It keeps:
+
+- the dates, so you can still see what changed when
+- the permissions, so a private file stays private
+- links as links, instead of copying what they point to
+
+It keeps owners too, but only when root runs it.
+
+## Moving is renaming
+
+Within one filesystem, `mv` only changes a name, so moving 100 GB is instant. To another filesystem it has to copy everything and then delete the original.
+
+`mv` and `cp` replace an existing file without a word. Add `-n` to never overwrite, or `-i` to be asked. When you shift a series of files, start with the oldest, so every name is free before you need it.
+'''
+setup = '''rm -rf $H/blog $H/blog-copy $H/blog-backup $H/api; mkdir -p $H/blog/posts; echo "hello" > $H/blog/posts/first.md; echo "KEY=1234" > $H/blog/private.env; chmod 600 $H/blog/private.env; ln -s posts/first.md $H/blog/latest; touch -d '20 days ago' $H/blog/posts/first.md $H/blog/private.env; chown -Rh student: $H/blog'''
+cleanup = "cd /home/student && rm -rf blog blog-copy blog-backup api"
+demo = [
+  { say = "You need the same folders for two environments. Put `echo` in front first, to see what the braces turn into.", run = "echo api/{dev,prod}/{config,logs}", note = "Four paths from one short pattern." },
+  { say = "Looks right, so create them. `-p` makes the parent folders too, and doesn't complain about ones that exist.", run = "mkdir -p api/{dev,prod}/{config,logs}" },
+  { say = "`tree` draws the result.", run = "tree api" },
+  { say = "Now a backup. Here is the original, with its dates and permissions.", run = "ls -l blog", note = "`private.env` is weeks old and only its owner can read it, and `latest` is a link." },
+  { say = "First the obvious way, `cp -r`.", run = "cp -r blog blog-copy; ls -l blog-copy", note = "The contents are there, but the date is today. You can no longer tell when `private.env` last changed." },
+  { say = "Now the archive way, `cp -a`.", run = "cp -a blog blog-backup; ls -l blog-backup", note = "Same dates, same permissions, same link. This is a copy you can restore from." },
+  { say = "Prove it. `diff -r` compares two folders and only speaks up about differences.", run = "diff -r blog blog-backup && echo identical", note = "It compares contents only, so also look at the dates and permissions, as we just did." },
+]
+quiz = [
+  { ask = "Why put `echo` in front of a command with braces or `*`?", right = "It shows what the shell will turn them into, without running anything", wrong = ["It writes the command to a log", "It makes the command ask before each file"], why = "The shell expands patterns before the command starts, so `echo` prints exactly what the real command would receive." },
+]
+
+[copy-move]
+title = "Patterns, and deleting safely"
+commands = [
+  { use = "ls PATTERN", does = "previews what a pattern matches" },
+  { use = "rm FILE", does = "deletes a file, for good" },
+  { use = "rm -r FOLDER", does = "deletes a folder and everything in it" },
+  { use = "rm ./-NAME", does = "deletes a file whose name starts with a dash" },
+  { use = 'rm "A NAME"', does = "deletes a file with spaces in its name" },
+]
+objectives = [
+  { text = "Write a pattern that matches exactly what you mean", by = ["glob-exact"] },
+  { text = "Handle file names with spaces and dashes", by = ["hostile-names"] },
+]
+text = '''
+`rm` has no undo and no recycle bin. On a server, a careless pattern is one of the most common ways to lose data. The cure is cheap: run the pattern through `ls` first.
+
+## Patterns
+
+The shell matches patterns, also called **globs**, against file names:
+
+- `*` is any number of characters, even none
+- `?` is exactly one character
+- `[abc]` is one of these characters, and `[0-9]` is one digit
+- `*.{jpg,png}` combines a pattern with braces
+
+`*` leaves out names that start with a dot. If nothing matches, bash passes the pattern on as it is, which is why you see "cannot access '*.txt'".
+
+## Names that cause trouble
+
+A space ends one argument and starts the next, so `rm old notes.txt` tries to delete two files. Quote the name or let **Tab** complete it for you.
+
+A name that starts with a dash looks like an option. Put a path in front of it, as in `./-file`, or write `--`, which means "no more options".
+
+## Habits that save you
+
+1. Run `ls PATTERN` first, then press the up arrow and change `ls` to `rm`.
+2. Prefer a full path over "wherever I happen to be".
+3. Look twice at any `rm -r` with a variable in it. If `$DIR` is empty, `rm -r $DIR/*` turns into `rm -r /*`.
+4. When in doubt, `mv` it to a folder called `trash` and delete that next week.
+'''
+setup = '''rm -rf $H/photos-old $H/mess; mkdir -p $H/photos-old $H/mess; cd $H/photos-old; touch img-{1..12}.jpg img-1.png notes.txt .album; cd $H/mess; touch "team photo.jpg" team ./-v draft.txt; chown -R student: $H/photos-old $H/mess'''
+cleanup = "rm -rf /home/student/photos-old /home/student/mess"
+demo = [
+  { say = "A folder with numbered pictures and a few other files.", run = "cd ~/photos-old; ls" },
+  { say = "A star matches any number of characters. Too broad, if you wanted only pictures 1 to 9.", run = "ls img-*", note = "It caught `img-10.jpg` and the `.png` as well." },
+  { say = "A question mark is exactly one character.", run = "ls img-?.jpg", note = "Now only the single-digit ones. The two-digit names don't fit." },
+  { say = "Square brackets are pickier still: one character out of a set.", run = "ls img-[1-3].jpg" },
+  { say = "Happy with the list? Use the same pattern with `rm`.", run = "rm img-[1-3].jpg; ls", note = "Three files gone, and the rest untouched." },
+  { say = "Now a folder with awkward names.", run = "cd ~/mess; ls", note = "`ls` puts quotes around the name with a space, to show you how to type it." },
+  { say = "Without quotes, `rm` sees two names, `team` and `photo.jpg`. Watch what goes wrong.", run = "rm team photo.jpg; ls", note = "It deleted the innocent file `team`, and the one you meant is still there." },
+  { say = "Quotes fix it. For the name that starts with a dash, put `./` in front.", run = "rm \"team photo.jpg\" ./-v; ls" },
+]
+quiz = [
+  { ask = "Which pattern matches `log.1` but not `log.10`?", right = "`log.?`", wrong = ["`log.*`", "`log.1*`"], why = "`?` stands for exactly one character. Both others allow more to follow." },
+]
+
+[links]
+title = "How links really work"
+commands = [
+  { use = "ln -s TARGET NAME", does = "makes a symbolic link called NAME that points to TARGET" },
+  { use = "ln FILE NAME", does = "gives a file a second name, a hard link" },
+  { use = "rm LINK", does = "removes the link and leaves the target alone" },
+  { use = "ls -li", does = "adds the inode number, which hard links share" },
+  { use = "find FOLDER -samefile FILE", does = "finds every other name of the same file" },
+]
+objectives = [
+  { text = "Switch a live version with a symbolic link, and be able to go back", by = ["switch-release"] },
+  { text = "Find every name that belongs to the same file", by = ["find-twin"] },
+]
+text = '''
+To understand links, you need one idea: a file name isn't the file.
+
+## Names and inodes
+
+The data, owner, permissions and dates of a file live in a record called an **inode**, which has a number. A folder is just a list of names, each with an inode number next to it.
+
+- A **hard link** is a second name for the same inode. Neither one is the original. The data goes away only when the last name is deleted and no program has the file open.
+- A **symbolic link** is its own small file that holds a path. If the target moves, the link is broken, or **dangling**.
+
+## Which one to use
+
+Use symbolic links nearly always. You can see where they point, they work for folders, and they can cross filesystems. Hard links can do neither of the last two.
+
+You will meet hard links in backup tools, where files that didn't change share one inode between all the backups. A hundred daily backups can then take little more space than one.
+
+## The switch
+
+Many deployment tools keep each release in its own folder and point a link called `current` at the live one. Going live, or going back, is changing one link. Nothing gets copied, so there is no moment when the site is half old and half new.
+
+One trap: when `current` points to a folder, `ln -s new current` puts the new link **inside** that folder. Remove the link first, or use `ln -sfn`.
+'''
+setup = '''rm -rf $H/lnk; mkdir -p $H/lnk/{blue,green}; cd $H/lnk; echo blue > blue/color; echo green > green/color; echo "quarterly numbers" > report.txt; chown -R student: $H/lnk'''
+cleanup = "rm -rf /home/student/lnk"
+demo = [
+  { say = "Start with one file. `-i` shows the inode number in front, and the number after the permissions counts its names.", run = "cd ~/lnk; ls -li report.txt", note = "One name so far." },
+  { say = "Add a hard link and a symbolic link to it.", run = "ln report.txt hard.txt; ln -s report.txt soft.txt; ls -li *.txt", note = "`hard.txt` has the same inode, and the count went up to 2. `soft.txt` is a file of its own, with an arrow." },
+  { say = "Now delete the first name and try both links.", run = "rm report.txt; cat hard.txt; cat soft.txt", note = "The data is still there through the hard link. The symbolic link points to a name that no longer exists.", fails = true },
+  { say = "A second name can be anywhere. Make one in another folder, then let `find` look for it.", run = "ln hard.txt blue/copy.txt; find . -samefile hard.txt", note = "`-samefile` compares inodes, so it finds every name, whatever it is called." },
+  { say = "Next, a live version. Point `live` at the blue release.", run = "ln -s blue live; cat live/color" },
+  { say = "Switch to green: remove the link, then make a new one.", run = "rm live; ln -s green live; cat live/color", note = "There was no trailing slash after `live`. We removed the link and not the folder." },
+  { say = "Check where it points now.", run = "ls -l live", note = "To roll back, do the same again with `blue`." },
+]
+quiz = [
+  { ask = "You delete a 5 GB file, but the free space doesn't change. Which reason fits?", right = "It has another hard link, or a program still has it open", wrong = ["Symbolic links to it keep the data alive", "Space is only freed at the next reboot"], why = "The data stays until the last name is gone and nobody has it open. Symbolic links don't count, because they hold only a path." },
+]
+
+[editing]
+title = "Editing files on a server"
+commands = [
+  { use = "nano FILE", does = "edits a file. Ctrl+O and Enter saves, Ctrl+X leaves" },
+  { use = "vi FILE", does = "edits a file. `i` to type, `Esc` when done, `:wq` saves and quits, `:q!` quits without saving" },
+  { use = "sudo cp -a FILE FILE.bak", does = "keeps the original of a system file before you change it" },
+  { use = "diff OLD NEW", does = "shows which lines changed" },
+]
+objectives = [
+  { text = "Change a setting with `vi` when nothing else is installed", by = ["vi-rescue"] },
+  { text = "Change a system file and keep a way back", by = ["edit-with-backup"] },
+]
+text = '''
+Sooner or later you are on a server with no graphical editor, and a file has to change. Two editors cover every case.
+
+## nano, the friendly one
+
+`nano FILE` works like you would expect: type to insert, arrows to move. The keys are listed at the bottom, where `^` means Ctrl:
+
+- `Ctrl+O`, then Enter, saves
+- `Ctrl+X` leaves
+- `Ctrl+W` searches
+
+## vi, the one that is always there
+
+Minimal images and rescue systems often have only `vi`. It has **modes**, which is what confuses people. In **normal** mode keys are commands, and in **insert** mode they are text.
+
+1. Open the file and move with the arrows.
+2. Press `i` to insert, and type.
+3. Press `Esc` to go back to normal mode.
+4. Type `:wq` and Enter to save and quit.
+
+If you are lost, `Esc` and then `:q!` leaves without saving. A few more are worth knowing: `/word` searches, `dd` deletes a line, `u` undoes, and `:%s/old/new/` replaces on every line.
+
+## Before you touch a system file
+
+- Make a copy next to it: `sudo cp -a app.conf app.conf.bak`
+- Change one thing
+- Let the program check the file if it can: `nginx -t`, `sshd -t`, `visudo`
+- Compare with `diff`, then restart
+
+In folders such as `conf.d`, give the copy a name the program will ignore. Many load only `*.conf`, so ending in `.bak` is safe.
+'''
+setup = '''printf '# mail gateway\nlisten = 25\nrelay = old-relay.lab\ntimeout = 30\n' > /etc/mailgate.conf; rm -f /etc/mailgate.conf.bak'''
+cleanup = "rm -f /etc/mailgate.conf /etc/mailgate.conf.bak"
+demo = [
+  { say = "This setting has to change: the relay moved. Look at the file first.", run = "cat /etc/mailgate.conf" },
+  { say = "Keep a way back. `-a` keeps the dates and owner too.", run = "sudo cp -a /etc/mailgate.conf /etc/mailgate.conf.bak" },
+  { say = "In `vi` you would press `i`, type, then `Esc` and `:wq`. The same commands can be given on the command line, which is easier to show in a recording.", run = "sudo vi -es -c '%s/old-relay/new-relay/' -c wq /etc/mailgate.conf", note = "`%s/old/new/` replaces on every line, and `wq` writes and quits." },
+  { say = "Compare the new file with the copy.", run = "diff /etc/mailgate.conf.bak /etc/mailgate.conf", note = "Exactly one line changed. `diff` ends with exit code 1 when files differ, which is normal.", fails = true },
+  { say = "If it turns out to be wrong, going back is one command.", run = "sudo cp -a /etc/mailgate.conf.bak /etc/mailgate.conf; grep relay /etc/mailgate.conf", note = "Back to where we started, with nothing to remember or retype." },
+]
+quiz = [
+  { ask = "You are stuck in `vi` and want to leave without saving. What do you press?", right = "`Esc`, then `:q!` and Enter", wrong = ["`Ctrl+X`", "`Esc`, then `:wq` and Enter"], why = "`Esc` makes sure you are in normal mode, and `!` throws the changes away. `:wq` would save them." },
+]
