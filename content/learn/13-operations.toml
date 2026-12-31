@@ -1,0 +1,139 @@
+[ssh]
+title = "SSH and a hardened server"
+commands = [
+  { use = "ssh-keygen -t ed25519 -f FILE", does = "makes a key pair" },
+  { use = "ssh-keygen -t ed25519 -f FILE -N ''", does = "does so without a passphrase" },
+  { use = "ssh -i KEY USER@HOST", does = "logs in with a key" },
+  { use = "ssh-copy-id USER@HOST", does = "puts your public key on a server" },
+  { use = "sudo sshd -t", does = "checks the server's settings for mistakes" },
+  { use = "sudo sshd -T", does = "prints every setting in force" },
+]
+objectives = [
+  { text = "Create a key pair and log in with it", by = ["ssh-keygen", "ssh-login"] },
+  { text = "Turn off password logins without locking yourself out", by = ["sshd-harden"] },
+]
+text = '''
+SSH is the front door of nearly every Linux server, and any server with a public address gets password guesses within minutes. Keys end that problem.
+
+## Keys
+
+- The **private** key stays on your computer, with a passphrase
+- The **public** key goes into `~/.ssh/authorized_keys` on the server
+
+The server sends a challenge that only the private key can answer, so nothing secret ever crosses the network. Use `ed25519` for new keys. `ssh-agent` remembers the passphrase for you.
+
+## Your own settings
+
+`~/.ssh/config` saves a lot of typing:
+
+```
+Host db
+  HostName 10.4.1.20
+  User admin
+  ProxyJump bastion
+```
+
+After that, `ssh db` goes through the jump host by itself. `scp` and `rsync` use this file too.
+
+`ssh -L 5433:10.4.1.20:5432 bastion` brings a remote port to your own machine. That's a neat way to reach a private database.
+
+## When a key is refused
+
+1. `ssh -v HOST` shows which keys your side offers
+2. Permissions on the server: `700` for `~/.ssh`, `600` for `authorized_keys`, and a home folder that others can't write to
+3. The server's log: `sudo journalctl -u ssh`. On Red Hat the service is called `sshd`.
+
+## Hardening, in order of value
+
+1. Keys only: `PasswordAuthentication no`
+2. No direct root login: `PermitRootLogin no`
+3. Don't expose port 22 at all. Use a VPN, a jump host, or AWS Systems Manager Session Manager, which needs no open port.
+4. Install security updates automatically with `unattended-upgrades`
+5. Run only what you need. `sudo ss -tlnp` shows what is open.
+
+Before restarting SSH, run `sudo sshd -t`. A typo in that file can lock you out. Keep your session open and test with a second one.
+
+## Who has been here?
+
+`last` shows logins, and `sudo journalctl -t sudo` shows what was run as root.
+'''
+setup = '''install -d -m 700 -o student -g student $H/.ssh; chmod 755 $H; rm -f $H/.ssh/demo_key* $H/.ssh/authorized_keys $H/.ssh/known_hosts $H/.ssh/config; rm -f /etc/ssh/sshd_config.d/*lab* /etc/ssh/sshd_config.d/*demo*; nft flush ruleset; systemctl restart ssh'''
+cleanup = "rm -f /home/student/.ssh/demo_key* /home/student/.ssh/authorized_keys /home/student/.ssh/config /home/student/.ssh/known_hosts /etc/ssh/sshd_config.d/*demo*; systemctl restart ssh"
+demo = [
+  { say = "Make a key pair. For a real one, leave out `-N ''` and set a passphrase.", run = "ssh-keygen -q -t ed25519 -f ~/.ssh/demo_key -N ''; ls -l ~/.ssh", note = "Two files. The one that ends in `.pub` is the only one you ever share." },
+  { say = "Try to log in with it. The server doesn't know this key yet.", run = "ssh -i ~/.ssh/demo_key -o BatchMode=yes -o StrictHostKeyChecking=accept-new 127.0.0.1 hostname", note = "Permission denied. In brackets is what the server would accept.", fails = true },
+  { say = "Authorise it: add the public key to the account's list, and close the file to others.", run = "cat ~/.ssh/demo_key.pub >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys", note = "On a remote server, `ssh-copy-id` does both steps." },
+  { say = "Save the settings under a short name.", run = "printf 'Host practice\\n  HostName 127.0.0.1\\n  User student\\n  IdentityFile ~/.ssh/demo_key\\n' > ~/.ssh/config; ssh practice 'echo logged in as $(whoami)'" },
+  { say = "What does the server allow right now? `sshd -T` prints the settings in force.", run = "sudo sshd -T | grep -Ei '^(passwordauthentication|permitrootlogin)'", note = "Passwords are still accepted. Now that the key works, that can be turned off." },
+  { say = "Check the log. Every login leaves a line.", run = "sudo journalctl -u ssh -n 20 | grep -E 'Accepted|Failed' | tail -n 3", note = "It shows the user, the address they came from, and the fingerprint of the key." },
+]
+quiz = [
+  { ask = "In which order do you turn off password logins on a remote server?", right = "Log in with a key, change the setting, check it with `sshd -t`, restart, test in a second session", wrong = ["Change the setting, restart, then copy your key over", "Restart SSH, log out, then log in with the key"], why = "Never close the old way in before you have used the new one, and keep a session open until the test succeeds." },
+]
+
+[incidents]
+title = "Working an incident"
+commands = [
+  { use = "systemctl show -P User NAME", does = "shows which user a service runs as" },
+  { use = "ls -ld FOLDER", does = "shows the permissions of a folder itself" },
+  { use = "sudo chown USER: FOLDER", does = "gives a folder to a user, and to that user's own group" },
+  { use = "sudo ss -tlnp | grep PORT", does = "shows who has a port" },
+]
+objectives = [
+  { text = "Resolve a fight over a port", by = ["fix-port-conflict"] },
+  { text = "Fix a permission problem without opening a hole", by = ["fix-permission"] },
+  { text = "Find two causes behind one symptom", by = ["fix-unreachable"] },
+]
+text = '''
+You know the tools by now. What separates experts is how they use them under pressure. They change less, look more, and always know what they will do if they are wrong.
+
+## Before you touch anything
+
+- **What exactly is broken, and for whom?** One user, one site, everybody?
+- **Since when?** And what changed just before?
+- **What is the exact error?** Not "it doesn't work", but the text.
+
+Then decide what comes first: restoring the service or finding the cause. If a rollback brings it back, roll back now and investigate afterwards. Save the evidence before you restart anything, because logs and process states get lost: `journalctl -u NAME > ~/incident.log`.
+
+## Cut the problem in half
+
+Don't try fixes at random. Find a test that splits the path in two, and see which half is broken. For "users can't reach the site":
+
+1. Does it answer on the server itself? If not, look at the service.
+2. Does it answer from a neighbour in the same network? If not, look at the listening address and the host firewall.
+3. Does it answer from outside? If not, look at the security group, NACL, route, load balancer or DNS.
+
+Three tests, and you know where to look.
+
+## One change at a time
+
+Change one thing, test, and undo it if it didn't help. Otherwise you end up with six changes and no idea which of them mattered, or which will bite you next week.
+
+A fix that changes nothing isn't always wrong. There can be **two** faults, one behind the other. If the error message changed, you made progress.
+
+## Afterwards
+
+- Test from the user's side
+- Check that the fix survives a reboot
+- Undo your experiments
+- Write down what happened, how you found it, and what would have caught it earlier
+
+Write that last part about the system and not about a person. "The change had no check" gives you something to fix. "Someone made a typo" doesn't.
+'''
+setup = '''/usr/local/sbin/lab-net-up; nft flush ruleset; systemctl stop kiosk 2>/dev/null; systemctl reset-failed kiosk 2>/dev/null; id kiosk >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin kiosk; rm -rf /srv/kiosk; mkdir -p /srv/kiosk; echo "Welcome to the kiosk" > /srv/kiosk/index.html; chmod 700 /srv/kiosk
+printf 'BIND=127.0.0.1\n' > /etc/default/kiosk
+printf '[Unit]\nDescription=Kiosk\nStartLimitIntervalSec=0\n[Service]\nUser=kiosk\nEnvironmentFile=/etc/default/kiosk\nExecStart=/bin/sh -c "cd /srv/kiosk && exec python3 -m http.server 7600 --bind ${BIND}"\n' > /etc/systemd/system/kiosk.service; systemctl daemon-reload; systemctl start kiosk; for _ in {1..30}; do systemctl is-failed -q kiosk && break; sleep 0.1; done'''
+cleanup = "systemctl stop kiosk; rm -rf /srv/kiosk /etc/default/kiosk /etc/systemd/system/kiosk.service; systemctl daemon-reload; systemctl reset-failed kiosk; userdel kiosk"
+demo = [
+  { say = "The kiosk page on port 7600 can't be reached. See what a user sees.", run = "outside curl -sSm 2 http://10.20.0.10:7600/", note = "It fails at once, so the machine answers but nothing is listening. That rules out most of the network.", fails = true },
+  { say = "Cut the problem in half: does it work on the server itself?", run = "curl -sSm 2 http://127.0.0.1:7600/; systemctl is-active kiosk", note = "No, and the service has failed. So start with the service.", fails = true },
+  { say = "Ask why.", run = "sudo journalctl -u kiosk -n 4", note = "It can't enter `/srv/kiosk`." },
+  { say = "Which user does it run as, and what may that user do?", run = "systemctl show -P User kiosk; ls -ld /srv/kiosk", note = "The service is `kiosk`, but the folder is open only to root." },
+  { say = "Give the folder to that user. Nobody else needs it.", run = "sudo chown kiosk: /srv/kiosk; sudo systemctl restart kiosk; sleep 1; curl -sSm 2 http://127.0.0.1:7600/", note = "It works on the server. Don't stop here: the user is somewhere else." },
+  { say = "Test from outside again.", run = "outside curl -sSm 2 http://10.20.0.10:7600/", note = "Still refused, though the service is up. There is a second fault.", fails = true },
+  { say = "It answers locally but not on the network. On which address is it listening?", run = "sudo ss -tlnp | grep 7600; cat /etc/default/kiosk", note = "Only on `127.0.0.1`." },
+  { say = "Correct that setting, restart, and test from the user's side.", run = "echo BIND=0.0.0.0 | sudo tee /etc/default/kiosk; sudo systemctl restart kiosk; sleep 1; outside curl -sSm 2 http://10.20.0.10:7600/", note = "Fixed, with two small changes, and we can explain both of them." },
+]
+quiz = [
+  { ask = "Your fix changed the error from \"connection refused\" to \"permission denied\". What does that tell you?", right = "You fixed one fault and reached the next one", wrong = ["The fix was wrong and should be undone", "The error messages can't be trusted"], why = "Something is listening now, and it gives you a new answer. Keep the change, and work on the new error." },
+]

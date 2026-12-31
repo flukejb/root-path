@@ -1,0 +1,172 @@
+[reading]
+title = "Reading logs without drowning"
+commands = [
+  { use = "less FILE", does = "scrolls through a file. `/word` searches, `q` leaves" },
+  { use = "head -n 20 FILE", does = "prints the first lines" },
+  { use = "tail -n 20 FILE", does = "prints the last lines" },
+  { use = "tail -f FILE", does = "keeps printing as the file grows, until Ctrl+C" },
+  { use = "sed -n '10,20p' FILE", does = "prints a range of lines" },
+  { use = "wc -l FILE", does = "counts lines" },
+  { use = "diff -r FOLDER1 FOLDER2", does = "shows what differs between two folders" },
+  { use = "grep WORD FILE | head -n 1", does = "prints only the first match" },
+]
+objectives = [
+  { text = "Cut an exact part out of a long log", by = ["log-window"] },
+  { text = "Compare two folders of settings and spot the difference", by = ["config-drift"] },
+  { text = "Find where an incident began", by = ["first-failure"] },
+]
+text = '''
+Nearly everything on Linux is text: settings, logs, even much of what the kernel tells you. Reading it well is mostly knowing which part to look at.
+
+## Pick the right tool for the size
+
+- A few lines: `cat`
+- Anything longer: `less`, which opens large files at once because it doesn't load all of it
+- Only the start or end: `head` and `tail`
+- A file that is still growing: `tail -f`, or `tail -F` if it gets rotated
+- A known range of lines: `sed -n '100,120p'`
+
+## Where to look first
+
+People jump to the **end** of a log, because that is where it hurts. But one failure often sets off hundreds of others. The database goes away at 03:12, and by 03:20 every service is complaining about something else.
+
+So look for the **first** error, note its time, and then read the lines just before it. What was the server doing at that moment?
+
+## Ask what is different
+
+When something works in one place and not in another, don't read both setups. Let `diff` do it. The same goes for "it worked yesterday": compare today's settings with a backup.
+
+In `diff` output, `<` lines come from the first file and `>` lines from the second. No output at all means the files are the same.
+'''
+setup = '''rm -rf $H/lg; mkdir -p $H/lg/{staging,live}; cd $H/lg; for i in $(seq 1 300); do printf '2026-03-08T02:%02d:%02d ' $((i/60)) $((i%60)); if [ $i = 171 ]; then echo "ERROR database connection lost"; elif [ $i -gt 171 ] && [ $((i%4)) = 0 ]; then echo "ERROR request failed: no database"; else echo "INFO request $i ok"; fi; done > app.log; for e in staging live; do printf 'cache = on\nttl = 300\nregion = us-east-1\n' > $e/app.conf; echo 'level = info' > $e/log.conf; done; sed -i 's/300/30/' live/app.conf; chown -R student: $H/lg'''
+cleanup = "rm -rf /home/student/lg"
+demo = [
+  { say = "Before you open a log, ask how big it is. `wc -l` counts the lines.", run = "cd ~/lg; wc -l app.log" },
+  { say = "See how it ends. `tail` shows the last lines.", run = "tail -n 5 app.log", note = "Requests are failing because there is no database. But that's the symptom." },
+  { say = "Find the first error. `-n` adds line numbers, and `head` keeps only the first match.", run = "grep -n ERROR app.log | head -n 1", note = "Line 171: the connection was lost. Everything after it is fallout." },
+  { say = "Now read what happened around that line. `sed` can print a range.", run = "sed -n '168,174p' app.log", note = "All fine up to that second. So look at the database at 02:02:51." },
+  { say = "Another question: staging works and live is slow. What is different?", run = "diff -r staging live", note = "Only the cache time. `<` is staging and `>` is live. No need to read either file in full.", fails = true },
+]
+quiz = [
+  { ask = "A log has 400 errors. Which one do you read first?", right = "The earliest one", wrong = ["The latest one", "The one that appears most often"], why = "The first error is usually the cause. The most frequent one is often just a consequence that repeats." },
+]
+
+[grep]
+title = "Searching with grep"
+commands = [
+  { use = "grep WORD FILE", does = "prints the lines that contain a word" },
+  { use = "grep -i WORD FILE", does = "ignores upper and lower case" },
+  { use = "grep -r WORD FOLDER", does = "searches every file in a folder, and shows the file name" },
+  { use = "grep -n WORD FILE", does = "adds line numbers" },
+  { use = "grep -v WORD FILE", does = "prints the lines that do not match" },
+  { use = "grep '^WORD' FILE", does = "matches only at the start of a line" },
+  { use = "grep -B 2 -A 2 WORD FILE", does = "adds lines before and after each match" },
+  { use = "grep -c WORD FILE", does = "counts the matching lines" },
+]
+objectives = [
+  { text = "Show the lines around a match, not only the match", by = ["grep-context"] },
+  { text = "Find which file a setting really comes from", by = ["active-setting"] },
+  { text = "Filter out comments and noise", by = ["effective-config"] },
+]
+text = '''
+`grep` prints the lines that match a pattern. You will use it every day, mostly for three questions: *does it appear, where, and what is around it?*
+
+## Options that do the work
+
+- `-i` ignores upper and lower case
+- `-r` searches a whole folder, `-l` prints only file names, `-n` adds line numbers
+- `-v` turns it around and shows what does **not** match
+- `-c` counts matching lines
+- `-A 3`, `-B 3` and `-C 3` add lines after, before, or on both sides
+
+## Just enough patterns
+
+You can get far with five pieces:
+
+- `^` is the start of a line and `$` is the end
+- `.` is any one character
+- `.*` is anything, as much as possible
+- `[0-9]` is one digit
+- with `-E`, `a|b` means either
+
+Put patterns in **single quotes**, so the shell leaves them alone. To search for text that has dots or brackets in it, such as an IP address, use `-F`, which turns patterns off.
+
+## Settings and comments
+
+In most config files, a line that starts with `#` is a comment. Packages often ship every setting commented out to show its default. So finding a name isn't enough. Check that the line is active.
+
+When several files set the same thing, find out which one is read last. Often that is the last one in alphabetical order, which is why the files in `conf.d` folders start with numbers. A few programs, such as `sshd`, use the first one instead.
+'''
+setup = '''rm -rf $H/gr; mkdir -p $H/gr/conf.d; cd $H/gr; printf '10:01 start job 7\n10:02 job 7 done\n10:03 start job 8\n10:03 reading orders.csv\n10:04 Error: bad row 112\n10:04 job 8 stopped\n10:05 start job 9\n' > jobs.log; printf '# keepalive = 60\n# gzip = off\nworkers = 4\n' > main.conf; printf 'gzip = on\n' > conf.d/10-web.conf; printf '# try gzip = off if CPU is high\nkeepalive = 15\n' > conf.d/20-tuning.conf; chown -R student: $H/gr'''
+cleanup = "rm -rf /home/student/gr"
+demo = [
+  { say = "Search a log for errors. `-i` finds Error, ERROR and error.", run = "cd ~/gr; grep -i error jobs.log", note = "There is an error, but which job was it?" },
+  { say = "Add context. `-B 2` shows two lines before the match, and `-A 1` one line after.", run = "grep -i -B 2 -A 1 error jobs.log", note = "Job 8, while it was reading `orders.csv`. The lines around a match often matter more than the match." },
+  { say = "Where is `gzip` set? Search the whole folder.", run = "grep -rn gzip .", note = "Three mentions, but two start with `#` and do nothing. Only `10-web.conf` really sets it." },
+  { say = "Match only active lines by saying the line must **start** with the name.", run = "grep -rn '^gzip' .", note = "`^` means the start of the line, so the comments are gone." },
+  { say = "See a file without its comments. `-v` keeps the lines that don't match.", run = "grep -v '^#' main.conf", note = "One real setting. The rest was documentation." },
+  { say = "`-c` counts instead of printing.", run = "grep -c start jobs.log" },
+]
+quiz = [
+  { ask = "`grep timeout /etc/app.conf` prints `#timeout = 30`. What is the timeout?", right = "You can't tell, because that line is a comment", wrong = ["30", "The timeout is turned off"], why = "The program uses its default, or a value from another file. The comment often shows the default, but it doesn't set anything." },
+]
+
+[find]
+title = "Finding files by what they are"
+commands = [
+  { use = "find FOLDER -type f", does = "lists all files below a folder" },
+  { use = "find FOLDER -name '*.log'", does = "finds files by name. Keep the quotes" },
+  { use = "find FOLDER -size +10M", does = "finds files larger than 10 MB" },
+  { use = "find FOLDER -mmin -60", does = "finds what changed in the last hour" },
+  { use = "find FOLDER -mtime +30", does = "finds what last changed more than 30 days ago" },
+  { use = "find FOLDER TESTS -exec COMMAND {} +", does = "runs a command on everything found" },
+  { use = "find FOLDER TESTS -delete", does = "deletes everything found. List it first, and put this last" },
+]
+objectives = [
+  { text = "Find what changed recently", by = ["recent-change"] },
+  { text = "Find large files", by = ["find-big"] },
+  { text = "Delete old files by a rule, after checking the list", by = ["prune-backups"] },
+]
+text = '''
+`grep` looks inside files. `find` looks at the files themselves: name, size, age, owner, permissions.
+
+## Reading a find command
+
+`find WHERE TESTS ACTION`
+
+It walks through everything below WHERE and checks each file against the tests from left to right. All of them must be true. With no action, it prints the path.
+
+## The tests worth knowing
+
+- `-name '*.log'` for the name, or `-iname` to ignore case. Always quote the pattern.
+- `-type f` for files and `-type d` for folders
+- `-size +100M` for larger than, `-size -1k` for smaller than
+- `-mmin -60` changed within the last hour, `-mtime +30` changed more than 30 days ago
+- `-user NAME` and `-perm MODE` for security checks
+
+Read the signs as **plus means more** and **minus means less**.
+
+## Doing something with the results
+
+- `-delete` deletes what matched
+- `-exec COMMAND {} +` runs a command, with the file names where `{}` is
+
+Always run it without the action first. Then press the up arrow and add the action at the **end**. An action placed before a test runs before that test, and `-delete` in the wrong place deletes everything.
+
+## Two everyday questions
+
+"What is filling the disk?" and "what changed just before it broke?" are both one `find` command. For the second, try `/etc` first.
+'''
+setup = '''rm -rf $H/fd; mkdir -p $H/fd/{cache,exports,conf}; cd $H/fd; for i in 1 2 3 4; do echo x > exports/day-$i.csv; done; touch -d '40 days ago' exports/day-1.csv exports/day-2.csv; echo keep > exports/README; touch -d '90 days ago' exports/README; head -c 12M /dev/zero > cache/thumbs.bin; echo a > conf/web.ini; echo b > conf/db.ini; touch -d '10 days ago' conf/web.ini cache/thumbs.bin; chown -R student: $H/fd'''
+cleanup = "rm -rf /home/student/fd"
+demo = [
+  { say = "Start wide: every file below this folder.", run = "cd ~/fd; find . -type f" },
+  { say = "What takes up space? Files larger than 10 MB.", run = "find . -type f -size +10M" },
+  { say = "Add the sizes by running `ls` on whatever was found. The file names go where the braces are.", run = "find . -type f -size +10M -exec ls -lh {} +" },
+  { say = "What changed in the last hour, in the settings folder?", run = "find conf -mmin -60 -type f", note = "Only `db.ini`. If this server had just broken, you would look there first." },
+  { say = "Now a clean-up rule: exports older than 30 days. List them first.", run = "find exports -name '*.csv' -mtime +30", note = "Two files. The old README isn't listed, because its name doesn't match." },
+  { say = "The list is right, so repeat it with `-delete` at the very end.", run = "find exports -name '*.csv' -mtime +30 -delete; ls exports", note = "The newer exports and the README are still there." },
+]
+quiz = [
+  { ask = "What does `find /var/log -mtime -2` list?", right = "Things changed less than two days ago", wrong = ["Things changed more than two days ago", "Things created exactly two days ago"], why = "Minus means less than, plus means more than. Classic Linux tools look at changes, not at creation." },
+]

@@ -1,0 +1,182 @@
+[redirection]
+title = "Where output goes"
+commands = [
+  { use = "COMMAND > FILE", does = "sends output to a file, replacing what was in it" },
+  { use = "COMMAND >> FILE", does = "adds output to the end of a file" },
+  { use = "COMMAND 2> FILE", does = "sends only errors to a file" },
+  { use = "COMMAND >> FILE 2>&1", does = "adds output and errors to the same file" },
+  { use = "sort FILE", does = "puts lines in order" },
+  { use = "sort -u FILE", does = "puts lines in order and drops duplicates" },
+]
+objectives = [
+  { text = "Send output and errors to different places", by = ["split-streams"] },
+  { text = "Log a job completely, the way a scheduled one should", by = ["log-everything"] },
+  { text = "Change a file with a command without emptying it", by = ["sort-in-place"] },
+  { text = "Collect facts about a server in one file", by = ["handover-notes"] },
+]
+text = '''
+Every program starts with three connections already open, and each has a number:
+
+- **0, standard input**: where it reads from, normally your keyboard
+- **1, standard output**: where results go, normally your screen
+- **2, standard error**: where complaints go, also your screen
+
+Two of them end up on the same screen, so they look like one. Redirection pulls them apart.
+
+## The operators
+
+- `> file` sends output to a file and **empties the file first**
+- `>> file` adds to the end
+- `2> file` does the same for errors
+- `2>&1` sends errors to wherever output goes **right now**
+- `< file` reads input from a file
+
+## Order matters
+
+The shell reads these from left to right. In `job > log 2>&1`, output goes to the log, and then errors follow it. In `job 2>&1 > log`, errors are sent to where output goes at that moment, the screen, and only then does output move. Remember it as: file first, then `2>&1`.
+
+## The shell opens files, not the command
+
+This explains two classic surprises:
+
+1. `sort list > list` leaves you with an empty file, because the shell empties it before `sort` starts reading.
+2. `sudo echo x > /etc/file` is refused, because your own shell opens the file, and it isn't root.
+
+For the first, write to a new file and move it into place. The second has its own trick, which you will meet in the next lesson.
+
+`/dev/null` is a file that swallows everything. Use `2>/dev/null` to hide errors, but only ones you already understand.
+'''
+setup = '''rm -rf $H/rd; mkdir $H/rd; cd $H/rd; printf '#!/bin/bash\necho "copied 120 files"\necho "could not read secret.key" >&2\necho "finished"\n' > sync.sh; chmod 755 sync.sh; printf 'cherry\napple\nbanana\n' > fruit; chown -R student: $H/rd'''
+cleanup = "rm -rf /home/student/rd"
+demo = [
+  { say = "This script prints two results and one error. On screen they look the same.", run = "cd ~/rd; ./sync.sh" },
+  { say = "Send the output to a file and see what is left on the screen.", run = "./sync.sh > out.log", note = "Only the error is left, because it uses a different stream. You would still notice the problem." },
+  { say = "Give errors their own file with `2>`.", run = "./sync.sh > out.log 2> err.log; cat err.log" },
+  { say = "For a full log, send both to one file. `>>` adds to the end, and `2>&1` lets errors follow the output.", run = "./sync.sh >> all.log 2>&1; ./sync.sh >> all.log 2>&1; cat all.log", note = "Two runs, nothing lost, and nothing on the screen. This is how scheduled jobs should write their logs." },
+  { say = "Now the trap. Sort a file into itself.", run = "sort fruit > fruit; wc -c fruit", note = "Zero bytes. The shell emptied the file before `sort` could read it." },
+  { say = "The safe way: write to a second file, then move it over the first. Let's put the list back and do that.", run = "printf 'cherry\\napple\\nbanana\\n' > fruit; sort fruit > fruit.new && mv fruit.new fruit; cat fruit", note = "`&&` means the move happens only if the sort worked." },
+]
+quiz = [
+  { ask = "Which one puts both output and errors in `run.log`?", right = "`job > run.log 2>&1`", wrong = ["`job 2>&1 > run.log`", "`job > run.log 2> run.log`"], why = "File first, then `2>&1`. The last one opens the file twice, so the two streams overwrite each other." },
+]
+
+[pipelines]
+title = "Building answers with pipes"
+commands = [
+  { use = "A | B", does = "feeds the output of A into B" },
+  { use = "cut -d: -f1 FILE", does = "prints one column. `-d` is the separator, `-f` the column" },
+  { use = "sort | uniq -c", does = "counts how often each line appears" },
+  { use = "sort -rn", does = "sorts by number, largest first" },
+  { use = "head", does = "keeps the first ten lines" },
+  { use = "echo TEXT | sudo tee FILE", does = "writes to a file that only root can change" },
+  { use = "echo TEXT | sudo tee -a FILE", does = "adds to the end of such a file" },
+]
+objectives = [
+  { text = "Cut a column out of structured text", by = ["login-users"] },
+  { text = "Count and rank anything in a log", by = ["top-offender"] },
+  { text = "Write to a file that only root can change", by = ["tee-sudo"] },
+]
+text = '''
+A pipe, `|`, connects the output of one program to the input of the next. Each tool does one small job, and together they answer questions nobody wrote a program for.
+
+## Build it one stage at a time
+
+Don't type a long pipeline in one go. Run the first command and look. Press the up arrow, add one stage, and look again. When the output goes wrong, you know which stage did it.
+
+## The parts
+
+- `grep` keeps the lines you want
+- `cut -d: -f1` keeps one column. `-d` is the separator, `-f` the field.
+- `sort` puts lines in order: `-n` by number, `-r` reversed, `-k2` by the second column
+- `uniq -c` counts lines that repeat **next to each other**, so always sort first
+- `head` and `tail` keep the first or last few
+- `wc -l` counts
+
+## The recipe to know by heart
+
+`... | sort | uniq -c | sort -rn | head`
+
+It turns any list into a top ten. Feed it IP addresses, error messages, URLs or user names, and it shows you what stands out.
+
+## tee
+
+`tee FILE` writes what passes through to a file and also sends it on. It has a second use. Since `tee` is an ordinary program, `sudo tee` can write to root's files, which `sudo echo ... >` can't. Add `-a` to append instead of replacing.
+
+## Errors don't go through the pipe
+
+Only standard output goes on to the next command. Errors still go to your screen. To send them along too, write `|&`.
+'''
+setup = '''rm -rf $H/pp; mkdir $H/pp; cd $H/pp; { for i in $(seq 9); do echo "10.4.1.7 GET /login 200"; done; for i in $(seq 14); do echo "10.4.2.9 GET /search 500"; done; for i in $(seq 4); do echo "10.4.1.7 GET /search 500"; done; for i in $(seq 6); do echo "10.4.3.3 POST /cart 200"; done; } | shuf --random-source=<(yes) > web.log; chown -R student: $H/pp; rm -f /etc/motd.demo'''
+cleanup = "rm -rf /home/student/pp /etc/motd.demo"
+demo = [
+  { say = "A small web log: client, method, page and status. Which page gives the most errors?", run = "cd ~/pp; head -n 4 web.log" },
+  { say = "Stage one: keep only the lines with status 500. The `$` ties it to the end of the line.", run = "grep '500$' web.log | head -n 4", note = "`head` is only there to keep the screen short while we build." },
+  { say = "Stage two: keep only the page, which is field 3 when you split on spaces.", run = "grep '500$' web.log | cut -d' ' -f3 | head -n 4" },
+  { say = "Stage three: sort, so equal lines are next to each other, and count them.", run = "grep '500$' web.log | cut -d' ' -f3 | sort | uniq -c", note = "All the errors are on `/search`." },
+  { say = "Same recipe, another question: which client sends the most requests? Sort by the count and the biggest comes first.", run = "cut -d' ' -f1 web.log | sort | uniq -c | sort -rn", note = "Change the field and you have a new report." },
+  { say = "Now `tee`. This writes to a file that only root can change.", run = "echo 'Maintenance tonight at 22:00' | sudo tee /etc/motd.demo", note = "`tee` runs as root and does the writing. It also shows you what it wrote." },
+]
+quiz = [
+  { ask = "Why does `sort` come before `uniq -c`?", right = "`uniq` only notices repeats that are next to each other", wrong = ["`uniq` needs numbers in order", "It makes `uniq` faster"], why = "Without the sort, the same value in two places is counted as two separate groups." },
+]
+
+[sed-awk]
+title = "sed, awk and doing it to many files"
+commands = [
+  { use = "sed 's/OLD/NEW/' FILE", does = "prints the file with text replaced, and changes nothing" },
+  { use = "sed -i 's/OLD/NEW/' FILES", does = "replaces text in the files themselves" },
+  { use = "sed -i.bak 's/OLD/NEW/' FILES", does = "does the same, and keeps each original with `.bak` at the end" },
+  { use = "awk '{print $2}' FILE", does = "prints the second column" },
+  { use = "awk '{n += $2} END {print n}' FILE", does = "adds up the second column" },
+  { use = "awk '$2 > 100' FILE", does = "prints the lines where column 2 is over 100" },
+  { use = "find FOLDER -name '*.log' -exec gzip {} +", does = "compresses every match" },
+  { use = "gzip FILE", does = "compresses a file and adds `.gz` to its name" },
+]
+objectives = [
+  { text = "Change the same setting in many files, and keep the originals", by = ["fleet-edit"] },
+  { text = "Add up a column of numbers", by = ["awk-group"] },
+  { text = "Run a command on many files, whatever their names", by = ["xargs-spaces"] },
+]
+text = '''
+`sed` and `awk` are both small languages. You need only a little of each.
+
+## sed: change text as it passes
+
+`sed 's/old/new/' FILE` prints the file with the first match on each line replaced. The file itself stays the same until you add `-i`.
+
+- `s/old/new/g` replaces every match on a line, not only the first
+- `-i.bak` changes the file and keeps the original with `.bak` at the end
+- `s|/old/path|/new/path|` uses another separator, which helps when the text has slashes
+
+Match enough to be sure. `s/80/90/` also changes `8080`. `s/^port=80$/port=90/` doesn't.
+
+## awk: work with columns
+
+`awk` splits each line into fields: `$1` is the first, `$2` the second and `$NF` the last. A program is a condition and an action:
+
+- `awk '{print $1, $3}'` prints two columns
+- `awk '$3 > 100'` prints the lines where column 3 is over 100
+- `awk '{n += $2} END {print n}'` adds up column 2
+
+It splits on any amount of space, so it handles the output of `ls`, `ps` and `df`, where `cut` struggles.
+
+## One command, many files
+
+Some commands take a list of files, so a pattern is enough: `sed -i ... *.conf`. For a whole tree, let `find` collect them and use `-exec COMMAND {} +`.
+
+You will also see `find ... | xargs COMMAND`. It does the same, but a space in a file name breaks it, unless you use `find -print0` together with `xargs -0`.
+'''
+setup = '''rm -rf $H/sa; mkdir -p "$H/sa/sites" "$H/sa/my notes"; cd $H/sa; for s in blog shop docs; do printf 'name=%s\nport=80\nbackend=10.4.0.8:8080\n' $s > sites/$s.conf; done; printf 'ana 120\nraj 300\nana 45\nli 80\nraj 10\n' > hours.txt; echo a > "my notes/monday plan.txt"; echo b > "my notes/ideas.txt"; chown -R student: $H/sa'''
+cleanup = "rm -rf /home/student/sa"
+demo = [
+  { say = "Three sites listen on port 80 and must move to 81. Look at one first.", run = "cd ~/sa; cat sites/blog.conf", note = "Careful: the backend has `80` in it too." },
+  { say = "Try the change without `-i`, so it only prints. This pattern is too loose.", run = "sed 's/80/81/' sites/blog.conf", note = "It changed the backend to `8180`. Good thing it was only a preview." },
+  { say = "Say exactly what you mean: a line that is `port=80` and nothing else.", run = "sed 's/^port=80$/port=81/' sites/blog.conf", note = "Now only the port changes." },
+  { say = "Run it for real on all three, and keep a copy of each.", run = "sed -i.bak 's/^port=80$/port=81/' sites/*.conf; grep port= sites/*.conf" },
+  { say = "Next, `awk`. How many hours in total? Add up column 2 and print the sum at the end.", run = "awk '{n += $2} END {print n}' hours.txt" },
+  { say = "`awk` can filter as well. Only entries of 100 hours or more.", run = "awk '$2 >= 100' hours.txt" },
+  { say = "Last one: run a command on files with spaces in their names. `find` hands them over safely.", run = "find \"my notes\" -name '*.txt' -exec wc -c {} +", note = "No quoting trouble, because the names never pass through the shell." },
+]
+quiz = [
+  { ask = "What does `sed 's/debug/info/' app.conf` do to `app.conf`?", right = "Nothing. It prints a changed version", wrong = ["It replaces the first `debug` in the file", "It replaces every `debug` in the file"], why = "Only `-i` writes to the file. That makes a run without it the perfect preview." },
+]

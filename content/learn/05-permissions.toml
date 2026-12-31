@@ -1,0 +1,186 @@
+[reading-perms]
+title = "Who may do what"
+commands = [
+  { use = "namei -l PATH", does = "shows the permissions of every step of a path" },
+  { use = "chmod u+x FILE", does = "lets the owner run a file" },
+  { use = "chmod 640 FILE", does = "sets all permissions at once: r=4, w=2, x=1 for owner, group and others" },
+  { use = "stat FILE", does = "shows permissions as a number, and all the dates" },
+]
+objectives = [
+  { text = "Find the folder that blocks a path", by = ["blocked-path"] },
+  { text = "Make a script runnable", by = ["chmod-exec"] },
+  { text = "Set exact permissions with numbers", by = ["ssh-perms"] },
+]
+text = '''
+Every file has one **owner**, one **group**, and a set of permissions for three classes of people: the owner, members of the group, and everyone else.
+
+## Reading the letters
+
+Take `-rw-r-----  1 ana finance  report.txt`. The first character is the type. After it come three sets of three:
+
+- `rw-` for the owner: ana can read and write
+- `r--` for the group: finance can read
+- `---` for others: nothing
+
+Linux uses the **first** class that fits you, and stops there. If you are the owner, the group's permissions don't matter to you.
+
+## The numbers
+
+Add up r=4, w=2 and x=1 for each class:
+
+- `644` is the usual file: the owner writes, everyone reads
+- `600` is a private file, such as a key
+- `755` is the usual folder or program
+- `700` is a private folder
+
+`chmod 640 FILE` sets all of it at once. `chmod u+x FILE` changes one bit and leaves the others alone.
+
+## Folders are different
+
+On a folder, the letters mean something else:
+
+- `r` lets you **list** the names in it
+- `x` lets you **pass through** it to something inside
+- `w` lets you **add and delete** names, even files that belong to someone else
+
+To open a file, you need `x` on every folder above it. That is the usual answer to "but the file is readable by everyone". `namei -l PATH` shows every step at once.
+
+Use `chmod -R` with care. Folders need `x` and most files shouldn't have it, so one number is rarely right for both. A capital `X`, as in `chmod -R u=rwX`, adds `x` to folders only, and to files that already had it.
+'''
+setup = '''rm -rf /srv/team $H/tools; mkdir -p /srv/team/plans/2026 $H/tools; echo "ship it" > /srv/team/plans/2026/roadmap.txt; chmod 755 /srv/team /srv/team/plans/2026; chmod 644 /srv/team/plans/2026/roadmap.txt; chmod 750 /srv/team/plans; printf '#!/bin/bash\necho "disk ok"\n' > $H/tools/check-disk; chmod 644 $H/tools/check-disk; chown -R student: $H/tools'''
+cleanup = "rm -rf /srv/team /home/student/tools"
+demo = [
+  { say = "Try to read a file. Access is refused.", run = "cat /srv/team/plans/2026/roadmap.txt", note = "Before you change anything, find out **where** it is refused.", fails = true },
+  { say = "`namei -l` lists the permissions of every step in the path.", run = "namei -l /srv/team/plans/2026/roadmap.txt", note = "Everything down to `plans` is open. `plans` has nothing for others, so you can't pass, and `namei` can't look further either.", fails = true },
+  { say = "Others need to pass through that folder, not list it. That is `x` alone.", run = "sudo chmod o+x /srv/team/plans; cat /srv/team/plans/2026/roadmap.txt", note = "One bit on one folder. The file's own permissions were fine all along." },
+  { say = "Next, a script that won't start.", run = "~/tools/check-disk", note = "Permission denied again, for another reason.", fails = true },
+  { say = "Look at its permissions.", run = "ls -l ~/tools/check-disk", note = "There is no `x` anywhere, so the kernel refuses to run it." },
+  { say = "Give the owner `x`, and try again.", run = "chmod u+x ~/tools/check-disk; ~/tools/check-disk" },
+  { say = "`stat` shows the same permissions as a number, next to the letters.", run = "stat -c '%a %A %U:%G %n' ~/tools/check-disk", note = "744: seven for you, which is 4+2+1, and four, read only, for the rest." },
+]
+quiz = [
+  { ask = "What does `750` on a folder mean?", right = "The owner can do everything, the group can list and enter it, others get nothing", wrong = ["Everyone can list it, but only the owner can enter it", "The owner and the group can both add files to it"], why = "7 is rwx, 5 is r and x without w, and 0 is nothing." },
+]
+
+[users-groups]
+title = "Users, groups and becoming root"
+commands = [
+  { use = "getent passwd NAME", does = "looks up a user, wherever users are kept" },
+  { use = "getent group NAME", does = "lists the members of a group" },
+  { use = "id NAME", does = "shows the groups of a user" },
+  { use = "sudo useradd -m -s /bin/bash NAME", does = "creates a user with a home folder and a shell" },
+  { use = "sudo groupadd NAME", does = "creates a group" },
+  { use = "sudo usermod -aG GROUP USER", does = "adds a user to a group, and keeps the other groups" },
+  { use = "sudo chown USER:GROUP FILE", does = "changes the owner and group" },
+  { use = "sudo chmod 2770 FOLDER", does = "gives owner and group full access, and new files the folder's group" },
+  { use = "sudo -u NAME COMMAND", does = "runs a command as another user" },
+]
+objectives = [
+  { text = "Check who has admin rights", by = ["admin-group"] },
+  { text = "Create a user properly", by = ["useradd"] },
+  { text = "Give a team access through a group, without taking other access away", by = ["shared-group", "setgid-share"] },
+]
+text = '''
+To the kernel, a user is only a number, the **UID**. Names are for people, and `/etc/passwd` connects the two. If you know Active Directory, think of these files as a tiny local directory:
+
+- `/etc/passwd` lists the accounts, with home folder and shell. There are no passwords in it.
+- `/etc/shadow` holds the password hashes, and only root can read it
+- `/etc/group` lists groups and their members
+
+Many servers get their users from somewhere else as well, such as AD or LDAP. `getent passwd NAME` asks all the sources, so use it instead of searching the file.
+
+## Three kinds of account
+
+- **root**, UID 0, which may do anything
+- **service accounts** below 1000, one for each service, usually with no way to log in
+- **people**, from 1000 up
+
+## sudo
+
+`sudo COMMAND` runs one command as root and logs who did it. Membership of a group grants the right: `sudo` on Ubuntu and Debian, `wheel` on Red Hat and Amazon Linux. `sudo -i` opens a root shell, and `sudo -u NAME COMMAND` runs a command as somebody else, which is a good way to test what they can access.
+
+## Work with groups
+
+Give access to a **group** and put people in it. Nobody then has to remember who has access to what.
+
+- `usermod -aG GROUP USER` adds someone. Without `-a`, it removes them from all their other groups, and that has locked many admins out of `sudo`.
+- New membership works from the next login. `id` shows what a session has now.
+- On a shared folder, the **setgid** bit makes new files belong to the folder's group. Without it, each file gets the group of its creator.
+'''
+setup = '''for u in dana omar; do userdel -r $u >/dev/null 2>&1; done; groupdel design 2>/dev/null; rm -rf /srv/design; useradd -m -s /bin/bash dana; useradd -m -s /bin/bash omar; mkdir /srv/design'''
+cleanup = "for u in dana omar; do userdel -r $u; done; groupdel design; rm -rf /srv/design"
+demo = [
+  { say = "Dana and Omar should share a folder. What does the system know about Dana?", run = "getent passwd dana; id dana", note = "Name, UID, home folder and shell. The only group so far is Dana's own." },
+  { say = "Create a group for the team.", run = "sudo groupadd design" },
+  { say = "Add both of them. `-aG` means: append to these groups.", run = "sudo usermod -aG design dana; sudo usermod -aG design omar; getent group design", note = "Always check the result. Without the `a`, their other groups would be gone." },
+  { say = "Now the folder. It belongs to root and to the new group.", run = "sudo chown root:design /srv/design; sudo chmod 2770 /srv/design; ls -ld /srv/design", note = "The `s` in the group's part is setgid, from the leading 2. New files in here will belong to `design`." },
+  { say = "Test it as Dana, without needing a password.", run = "sudo -u dana touch /srv/design/logo.svg; sudo ls -l /srv/design", note = "Dana made the file, and it belongs to the group `design`, so it can be shared." },
+  { say = "Can you get in? You aren't a member.", run = "ls /srv/design", note = "Refused, as it should be. Test that the wrong people stay out, too.", fails = true },
+  { say = "Finally, a review question for any server: who can become root?", run = "getent group sudo" },
+]
+quiz = [
+  { ask = "You run `sudo usermod -G docker sam`. What happens to Sam's `sudo` rights?", right = "They are gone, because the other groups were replaced", wrong = ["Nothing, `docker` is added to the list", "They stay until the next reboot"], why = "Without `-a`, the list you give replaces all of the extra groups. Use `usermod -aG docker sam`." },
+  { ask = "You added someone to a group, but access is still refused. What do you try first?", right = "Have them log out and in again", wrong = ["Restart the server", "Set the folder to 777"], why = "Groups are read at login. A session that is already open keeps the old list." },
+]
+
+[special-perms]
+title = "setuid, umask and access lists"
+commands = [
+  { use = "find FOLDER -perm -4000", does = "lists programs with the setuid bit" },
+  { use = "umask 077", does = "makes new files private to you, in this shell" },
+  { use = "sudo setfacl -m u:NAME:r FILE", does = "lets one more user read a file" },
+  { use = "getfacl FILE", does = "shows all access rules of a file" },
+]
+objectives = [
+  { text = "Audit the programs that run as root for everyone", by = ["find-setuid"] },
+  { text = "Decide the permissions new files get", by = ["umask-private"] },
+  { text = "Give one extra person access, and nobody else", by = ["acl-one-user"] },
+]
+text = '''
+Owner, group and others cover most needs. This lesson is about the rest, and about what to check when the letters say yes and the system still says no.
+
+## setuid
+
+Normally a program runs as the person who starts it. With the **setuid** bit it runs as the file's **owner**. `passwd` is the classic case: anyone may change their own password, but only root can write `/etc/shadow`.
+
+It shows as an `s` where the owner's `x` would be. Every setuid program owned by root is a door that has to be built well, so know which ones you have, and be suspicious of any that isn't from a package.
+
+## umask
+
+New files start from 666 and new folders from 777, and the **umask** says which permissions to take away. The usual `022` removes write for group and others, which leaves 644 and 755. With `077` everything is private to you.
+
+It belongs to the process. Setting it in your shell doesn't affect a service. For that, use `UMask=` in its unit.
+
+## Access lists
+
+An **ACL** adds entries for more users or groups to a file:
+
+- `setfacl -m u:NAME:r FILE` adds one
+- `getfacl FILE` shows them all
+- `setfacl -x u:NAME FILE` removes one
+
+A `+` at the end of the letters in `ls -l` tells you that there is one. A few exceptions are fine. If you need many, a group is easier to manage.
+
+## Still refused?
+
+When the permissions look right and access is still denied, something above them may be saying no:
+
+- a **read-only** mount: check with `findmnt`
+- an **immutable** file: check with `lsattr`
+- **AppArmor** on Ubuntu or **SELinux** on Red Hat, which limit what a program may touch, even as root. Look for "denied" in `journalctl -k`, or run `ausearch -m avc` on Red Hat.
+
+Don't turn the last two off to fix one problem. Find the rule that is missing.
+'''
+setup = '''id nadia >/dev/null 2>&1 || useradd -m nadia; echo "Q3 budget" > /srv/budget.txt; chown root:root /srv/budget.txt; chmod 640 /srv/budget.txt; setfacl -b /srv/budget.txt; rm -f $H/open.txt $H/closed.txt'''
+cleanup = "userdel -r nadia; rm -f /srv/budget.txt /home/student/open.txt /home/student/closed.txt"
+demo = [
+  { say = "Look at the program that changes passwords.", run = "ls -l /usr/bin/passwd", note = "The `s` in the owner's part means it runs as root, no matter who starts it." },
+  { say = "What do new files get? First with the usual umask.", run = "umask; touch open.txt; ls -l open.txt", note = "666 minus 022 gives 644: everyone can read it." },
+  { say = "Set a stricter umask for this shell and make another file.", run = "umask 077; touch closed.txt; ls -l closed.txt; umask 022", note = "Private from the first moment. The last command puts the usual value back." },
+  { say = "Now an exception. This file is only for root, but Nadia has to read it.", run = "sudo -u nadia cat /srv/budget.txt", note = "Refused, as expected.", fails = true },
+  { say = "Add one entry for Nadia and leave the rest alone.", run = "sudo setfacl -m u:nadia:r /srv/budget.txt; sudo -u nadia cat /srv/budget.txt" },
+  { say = "How would you notice this later?", run = "ls -l /srv/budget.txt; getfacl -p /srv/budget.txt", note = "The `+` after the letters is the only sign in `ls`. `getfacl` shows the full list." },
+]
+quiz = [
+  { ask = "`ls -l` shows `-rw-r-----+`. What does the `+` tell you?", right = "There are more access rules, and `getfacl` shows them", wrong = ["The file is a hard link", "The file is encrypted"], why = "The nine letters no longer tell the whole story once there is an ACL." },
+]

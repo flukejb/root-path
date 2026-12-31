@@ -1,5 +1,6 @@
 import { Terminal } from "./vendor/xterm.mjs";
 import { FitAddon } from "./vendor/addon-fit.mjs";
+import { createPlayer } from "./player.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -39,6 +40,7 @@ function markdown(text) {
     for (const block of part.split(/\n\s*\n/)) {
       const lines = block.trim().split("\n");
       if (!lines[0]) continue;
+      if (lines[0].startsWith("## ")) { out.push(el("h2", {}, inline(lines.shift().slice(3)))); if (!lines.length) continue; }
       if (lines.every((l) => l.startsWith("- "))) out.push(el("ul", {}, lines.map((l) => el("li", {}, inline(l.slice(2))))));
       else if (lines.every((l) => /^\d+\. /.test(l))) out.push(el("ol", {}, lines.map((l) => el("li", {}, inline(l.replace(/^\d+\. /, ""))))));
       else out.push(el("p", {}, inline(lines.join(" "))));
@@ -72,9 +74,11 @@ function ask(title, text, yes) {
 
 let course, order, progress;
 let current = null; // the exercise on screen
+let studying = null; // the lesson on screen, instead of an exercise
 
 const record = (id) => (progress.exercises[id] ??= { completed_at: null, hints: 0, draft: "" });
 const isDone = (ex) => Boolean(progress.exercises[ex.id]?.completed_at);
+const isRead = (lesson) => Boolean(progress.lessons[lesson.id]);
 const doneIn = (list) => list.filter(isDone).length;
 
 async function loadCourse() {
@@ -84,7 +88,7 @@ async function loadCourse() {
   course.levels.forEach((level, n) => {
     level.n = n + 1;
     level.all = [];
-    level.lessons.forEach((lesson) => lesson.exercises.forEach((ex) => {
+    level.lessons.forEach((lesson) => Object.assign(lesson, { level }).exercises.forEach((ex) => {
       Object.assign(ex, { level, lesson });
       level.all.push(ex);
       order.push(ex);
@@ -106,6 +110,13 @@ function after(ex) {
 }
 const before = (ex) => order.slice(0, order.indexOf(ex)).findLast((e) => !e.lesson.optional || e.lesson === ex.lesson) || null;
 
+/** Teach first: a lesson you haven't read comes before its exercises. Inside a topic you just go on. */
+function stepTo(ex, from) {
+  const { lesson } = ex;
+  if (lesson.learn && !isRead(lesson) && lesson !== from?.lesson) return { lesson, href: `#/learn/${lesson.id}`, title: lesson.learn.title };
+  return { ex, href: `#/x/${ex.id}`, title: ex.title };
+}
+
 const percent = (list) => Math.round((100 * doneIn(list)) / list.length);
 const meter = (list) => el("div", { class: "meter", "aria-hidden": "true" }, el("i", { style: `width:${percent(list)}%` }));
 
@@ -124,8 +135,17 @@ function exerciseLink(ex, mark) {
   mark === "next" && el("span", { class: "tag" }, "Up next"), mark !== "here" && el("span", { class: "kind" }, kind(ex)));
 }
 
+function lessonLink(lesson, mark) {
+  return lesson.learn && el("a", { href: `#/learn/${lesson.id}`, class: `lesson-link ${isRead(lesson) ? "done" : ""}`, "aria-current": mark === "here" && "page",
+    "aria-label": `Lesson: ${lesson.learn.title}${isRead(lesson) ? ", done" : ""}` },
+  el("span", { class: "tick", "aria-hidden": "true" }), el("span", { class: "name" }, `Lesson: ${lesson.learn.title}`),
+  mark === "next" && el("span", { class: "tag" }, "Up next"), el("span", { class: "kind" }, `${lesson.learn.minutes} min`));
+}
+
 function drawMap() {
   const next = nextUp();
+  const step = next && stepTo(next);
+  const taught = course.levels.flatMap((l) => l.lessons).filter((l) => l.learn);
   const done = doneIn(order);
   const tracks = [...new Set(course.levels.map((l) => l.track))].map((title, i) => {
     const levels = course.levels.filter((l) => l.track === title);
@@ -140,41 +160,74 @@ function drawMap() {
       el("div", { class: "count" }, el("span", {}, `${doneIn(level.all)} of ${level.all.length}`), meter(level.all))),
     el("div", { class: "lessons" }, level.lessons.map((lesson) => el("section", {},
       el("h4", {}, lesson.title, lesson.optional && el("span", { class: "tag" }, "Optional")),
-      el("ul", {}, lesson.exercises.map((ex) => el("li", {}, exerciseLink(ex, ex === next && "next"))))))));
+      el("ul", {}, lesson.learn && el("li", {}, lessonLink(lesson, step?.lesson === lesson && "next")),
+        lesson.exercises.map((ex) => el("li", {}, exerciseLink(ex, ex === step?.ex && "next"))))))));
 
   $("map").replaceChildren(
     el("div", { class: "hero" }, el("div", { class: "wrap" },
       el("div", { class: "pitch" },
         el("h1", {}, course.tagline),
-        el("p", {}, "Real tasks on a real machine. It's disposable, so you can't break anything that matters."),
+        el("p", {}, "Learn each topic in a short lesson, then use it on a real machine. It's disposable, so you can't break anything that matters."),
         el("dl", {},
+          el("div", {}, el("dt", {}, "Lessons done"), el("dd", {}, String(taught.filter(isRead).length), el("small", {}, ` of ${taught.length}`))),
           el("div", {}, el("dt", {}, "Exercises done"), el("dd", {}, String(done), el("small", {}, ` of ${order.length}`))),
           el("div", {}, el("dt", {}, "Levels finished"), el("dd", {}, String(finished), el("small", {}, ` of ${course.levels.length}`)))),
         meter(order)),
       next ? el("section", { class: "resume", "aria-label": "Up next" },
         el("p", { class: "where" }, `Level ${next.level.n}: ${next.level.title}`),
-        el("h2", {}, next.title),
-        el("div", { class: "taste" }, markdown(next.prompt)),
-        el("a", { class: "primary", href: `#/x/${next.id}` }, done || progress.position ? "Resume" : "Start the course"),
-        el("span", { class: "kind" }, kind(next)))
+        el("h2", {}, step.title),
+        step.lesson ? el("ul", { class: "aims" }, step.lesson.learn.objectives.slice(0, 3).map((goal) => el("li", {}, inline(goal.text))))
+          : el("div", { class: "taste" }, markdown(next.prompt)),
+        el("a", { class: "primary", href: step.href }, step.lesson ? "Start the lesson" : done || progress.position ? "Resume" : "Start the course"),
+        el("span", { class: "kind" }, step.lesson ? `Lesson, ${step.lesson.learn.minutes} min` : kind(next)))
         : el("section", { class: "resume" }, el("h2", {}, "You have finished every exercise."), el("p", {}, "Open any of them again to practise.")))),
     el("div", { class: "wrap body" },
       el("div", { class: "course" }, tracks.map((track) => el("section", { id: track.id, class: "track" },
         el("h2", {}, track.title), track.levels.map(levelCard)))),
       el("aside", {},
+        el("a", { class: "button wide", href: "#/commands" }, "Open the command guide"),
         el("h2", {}, "Your progress"),
         el("ul", {}, tracks.map((track) => el("li", {},
           el("button", { onclick: () => $(track.id).scrollIntoView({ behavior: calm() ? "auto" : "smooth" }) },
             el("span", {}, track.title), el("span", { class: "pct" }, `${percent(track.all)}%`), meter(track.all))))),
-        el("p", {}, "Everything saves by itself: finished exercises, answers and notes."),
+        el("p", {}, "Everything saves by itself: lessons, finished exercises, answers and notes."),
         (done > 0 || progress.position) && el("button", { class: "link", onclick: clearProgress }, "Clear all progress"))));
 }
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/* ---- Command guide ---- */
+
+const matches = (command, words) => words.every((word) => plain(`${command.use} ${command.does}`).toLowerCase().includes(word));
+const plain = (text) => text.replace(/`/g, "");
+const commandRows = (commands) => el("dl", { class: "commands" }, commands.map((command) => el("div", {}, el("dt", {}, el("code", {}, command.use)), el("dd", {}, inline(command.does)))));
+
+/** Commands by topic, with a search box. Shows `lesson` only until you search, or the whole course when there is none. */
+function commandGuide(lesson) {
+  const list = el("div", { class: "topics" });
+  const draw = (text) => {
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+    const topics = course.levels.flatMap((l) => l.lessons).filter((l) => l.learn && (words.length || !lesson || l === lesson))
+      .map((l) => [l, l.learn.commands.filter((c) => matches(c, words))]).filter(([, commands]) => commands.length);
+    list.replaceChildren(...topics.map(([l, commands]) => el("section", {},
+      el("h2", {}, el("a", { href: `#/learn/${l.id}` }, l.learn.title), el("small", {}, `Level ${l.level.n}`)), commandRows(commands))));
+    if (!topics.length) list.append(el("p", {}, "No command matches. Try another word, such as \"disk\" or \"port\"."));
+  };
+  const box = el("input", { type: "search", placeholder: "Search all commands, such as: disk full", "aria-label": "Search all commands", autocomplete: "off", spellcheck: false,
+    oninput: (e) => draw(e.target.value) });
+  draw("");
+  return [box, list];
+}
+
+function drawCommands() {
+  $("map").replaceChildren(el("div", { class: "wrap guide" }, el("h1", {}, "Command guide"),
+    el("p", {}, "Every command the exercises use, in the order the lessons teach them. Words in capitals are for you to fill in."), ...commandGuide()));
+  $("map").scrollTop = 0;
+}
+
 /* ---- Outline beside an exercise ---- */
 
 function drawOutline() {
-  const { level } = current.ex;
+  const { level } = studying || current.ex;
   const at = course.levels.indexOf(level);
   const jump = (other, label) => other && el("a", { class: "jump", href: `#/x/${(other.all.find((ex) => !isDone(ex) && !ex.lesson.optional) || other.all[0]).id}` },
     el("small", {}, label), other.title);
@@ -182,7 +235,8 @@ function drawOutline() {
     el("div", { class: "outline-head" }, el("p", {}, `Level ${level.n} of ${course.levels.length}`), el("h2", {}, level.title),
       meter(level.all), el("small", {}, `${doneIn(level.all)} of ${level.all.length} done`)),
     ...level.lessons.map((lesson) => el("section", {}, el("h3", {}, lesson.title, lesson.optional && " (optional)"),
-      el("ul", {}, lesson.exercises.map((ex) => el("li", {}, exerciseLink(ex, ex === current.ex ? "here" : "")))))),
+      el("ul", {}, lesson.learn && el("li", {}, lessonLink(lesson, lesson === studying ? "here" : "")),
+        lesson.exercises.map((ex) => el("li", {}, exerciseLink(ex, ex === current?.ex ? "here" : "")))))),
     el("div", { class: "jumps" }, jump(course.levels[at - 1], "Previous level"), jump(course.levels[at + 1], "Next level")));
   $("outline").querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
 }
@@ -205,11 +259,85 @@ for (const id of ["sheet", "term"]) $(id).addEventListener("pointerdown", () => 
 $("outline").addEventListener("keydown", (e) => { if (e.key === "Escape" && !wide.matches) { showOutline(false); $("outlineToggle").focus(); } });
 
 async function clearProgress() {
-  if (!await ask("Clear all progress?", "This removes every completed exercise, saved answer and note. It can't be undone.", "Clear progress")) return;
+  if (!await ask("Clear all progress?", "This removes every finished lesson and exercise, saved answer and note. It can't be undone.", "Clear progress")) return;
   await api("progress/clear", {});
   await loadCourse();
   route();
 }
+
+/* ---- Lesson ---- */
+
+let player;
+const shuffled = (question) => { // the same order each time, without giving the answer a fixed place
+  const all = [question.right, ...question.wrong];
+  return all.splice([...question.ask].length % all.length).concat(all);
+};
+
+function drawQuestion(question) {
+  const verdict = el("div", { role: "status" });
+  const options = shuffled(question).map((text) => el("button", { onclick: (e) => {
+    const right = text === question.right;
+    for (const option of options) option.className = option === e.currentTarget ? (right ? "right" : "not") : "";
+    verdict.replaceChildren(el("p", {}, el("strong", {}, right ? "Right. " : "Not quite. "), ...inline(right ? question.why : "Try another one.")));
+  } }, el("span", {}, inline(text))));
+  return el("div", { class: "question" }, el("p", {}, inline(question.ask)), el("div", { class: "options" }, options), verdict);
+}
+
+function drawLesson() {
+  const lesson = studying;
+  const { level, learn } = lesson;
+  $("crumb").replaceChildren(el("a", { href: "#/" }, "Course"), el("span", {}, `Level ${level.n}: ${level.title}`), el("span", {}, lesson.title));
+  const byId = Object.fromEntries(order.map((ex) => [ex.id, ex]));
+  const first = lesson.exercises.find((ex) => !isDone(ex)) || lesson.exercises[0];
+  const prev = before(lesson.exercises[0]);
+  $("sheet").replaceChildren(
+    el("div", { class: "sheet-head lesson-head" }, el("p", {}, `Lesson, about ${learn.minutes} minutes`), el("h1", {}, learn.title)),
+    el("div", { class: "scroll" },
+      el("section", { class: "goals" }, el("h2", {}, "After this you can"),
+        el("ul", {}, learn.objectives.map((goal) => {
+          const met = goal.by.every((id) => isDone(byId[id]));
+          return el("li", { class: met && "done" }, el("span", { class: "tick", "aria-hidden": "true" }), el("span", {}, inline(goal.text)), el("span", { class: "sr" }, met ? "Proven" : "Not proven yet"));
+        })),
+        el("p", {}, "Each one ticks off when you finish the exercise that proves it.")),
+      el("div", { class: "teach" }, markdown(learn.text)),
+      learn.demo.length > 0 && el("section", { class: "along" }, el("h2", {}, "Type along"),
+        el("p", {}, "The demo's files and services can be set up on your own machine, so you can run the same commands."),
+        el("button", { onclick: practise }, "Set it up in my terminal"),
+        el("ol", {}, learn.demo.map((step) => el("li", {}, el("code", {}, step.run))))),
+      el("section", { class: "along" }, el("h2", {}, "Commands in this lesson"), commandRows(learn.commands)),
+      learn.quiz.length > 0 && el("section", { class: "quiz" }, el("h2", {}, "Check yourself"), learn.quiz.map(drawQuestion))),
+    el("div", { class: "foot" }, prev ? el("a", { class: "button", href: `#/x/${prev.id}` }, "Previous") : el("span"),
+      el("div", { class: "go" }, el("a", { class: "primary", href: `#/x/${first.id}`, onclick: () => {
+        progress.lessons[lesson.id] ??= Date.now() / 1000;
+        api("lesson", { id: lesson.id, read: true }).catch(() => {});
+      } }, "Start the exercises"))));
+  drawOutline();
+  $("sheet").querySelector(".scroll").scrollTop = 0;
+  if (!learn.demo.length) return showTerminal();
+  player ??= createPlayer({ el, inline, calm, look });
+  if (!player.node.isConnected) $("stage").append(player.node);
+  player.load(learn.demo);
+}
+
+function showTerminal() {
+  player?.stop();
+  $("main").classList.add("live");
+  if (!term.element) term.open($("term"));
+  fit.fit();
+  connect();
+  term.focus();
+}
+async function practise() {
+  const lesson = studying;
+  showTerminal();
+  try {
+    await api("lesson", { id: lesson.id, practise: true });
+    if (lesson === studying) term.focus();
+  } catch (err) {
+    if (lesson === studying) lamp("error", err.message);
+  }
+}
+$("toDemo").addEventListener("click", () => $("main").classList.remove("live"));
 
 /* ---- Exercise ---- */
 
@@ -231,6 +359,7 @@ function drawExercise() {
   current.next = el("div", { class: "go" });
   const note = el("span", { class: "saved", role: "status" });
   const prev = before(ex);
+  const goal = lesson.learn?.objectives.find((g) => g.by.includes(ex.id));
 
   const task = el("div", { class: "pane", id: "pane-task", role: "tabpanel", "aria-labelledby": "tab-task" },
     el("div", { class: "prompt" }, markdown(ex.prompt)),
@@ -241,7 +370,8 @@ function drawExercise() {
     el("div", { class: "tools" }, current.hintButton,
       el("button", { onclick: showSolution }, "Show solution"),
       el("button", { onclick: startOver, title: "Put the files and services for this exercise back to how they started" }, "Start over")),
-    el("details", { class: "fold", }, el("summary", {}, `Guide: ${lesson.title}`), el("div", {}, markdown(lesson.intro))));
+    el("details", { class: "fold" }, el("summary", {}, `Guide: ${lesson.title}`),
+      el("div", {}, markdown(lesson.intro), lesson.learn && el("p", {}, el("a", { href: `#/learn/${lesson.id}` }, "Open the full lesson")))));
   const notes = el("div", { class: "pane", id: "pane-notes", role: "tabpanel", "aria-labelledby": "tab-notes", hidden: true },
     el("label", { htmlFor: "notes" }, `Notes on "${lesson.title}"`),
     el("textarea", {
@@ -254,11 +384,16 @@ function drawExercise() {
       },
     }), note);
 
-  const panes = { task, notes };
-  const tabs = Object.entries({ task: "Task", notes: "Notes" }).map(([name, label]) => el("button", {
+  const commands = el("div", { class: "pane", id: "pane-commands", role: "tabpanel", "aria-labelledby": "tab-commands", hidden: true }, commandGuide(lesson.learn && lesson));
+  const panes = { task, commands, notes };
+  const names = Object.keys(panes);
+  const tabs = Object.entries({ task: "Task", commands: "Commands", notes: "Notes" }).map(([name, label]) => el("button", {
     role: "tab", id: `tab-${name}`, "aria-controls": `pane-${name}`, "aria-selected": String(name === "task"), tabIndex: name === "task" ? 0 : -1,
     onclick: () => pick(name),
-    onkeydown: (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") pick(name === "task" ? "notes" : "task", true); },
+    onkeydown: (e) => {
+      const step = { ArrowLeft: 2, ArrowRight: 1 }[e.key];
+      if (step) pick(names[(names.indexOf(name) + step) % 3], true);
+    },
   }, label, name === "notes" && progress.notes[lesson.id] && el("i", { class: "dot", title: "You have notes here" })));
   const pick = (name, focus) => {
     for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== name;
@@ -272,9 +407,11 @@ function drawExercise() {
   current.showTask = () => pick("task");
 
   $("sheet").replaceChildren(
-    el("div", { class: "sheet-head" }, el("p", {}, `Exercise ${lesson.exercises.indexOf(ex) + 1} of ${lesson.exercises.length} in this lesson`),
-      el("h1", {}, ex.title), el("div", { class: "tabs", role: "tablist" }, tabs)),
-    el("div", { class: "scroll" }, task, notes),
+    el("div", { class: "sheet-head" }, el("p", {}, `Exercise ${lesson.exercises.indexOf(ex) + 1} of ${lesson.exercises.length}`,
+      lesson.learn && [" for the lesson ", el("a", { href: `#/learn/${lesson.id}` }, lesson.learn.title)]),
+      el("h1", {}, ex.title),
+      goal && el("p", { class: "aim" }, el("strong", {}, "You practise: "), ...inline(goal.text[0].toLowerCase() + goal.text.slice(1))), el("div", { class: "tabs", role: "tablist" }, tabs)),
+    el("div", { class: "scroll" }, task, commands, notes),
     el("div", { class: "foot" }, prev ? el("a", { class: "button", href: `#/x/${prev.id}` }, "Previous") : el("span"), current.next));
   drawOutline();
   drawFoot();
@@ -287,9 +424,10 @@ function drawExercise() {
 function drawFoot() {
   const { ex, passed } = current;
   const next = after(ex);
-  const go = (props, label) => (next ? el("a", { ...props, href: `#/x/${next.id}` }, label) : el("a", { ...props, href: "#/" }, "Back to the course"));
-  if (passed) return current.next.replaceChildren(go({ class: "primary", title: next?.title }, next?.level === ex.level ? "Next exercise" : "Next level"));
-  current.next.replaceChildren(next ? go({ class: "button", title: next.title }, "Skip") : "",
+  const step = next && stepTo(next, ex);
+  const go = (props, label) => (next ? el("a", { ...props, title: step.title, href: step.href }, label) : el("a", { ...props, href: "#/" }, "Back to the course"));
+  if (passed) return current.next.replaceChildren(go({ class: "primary" }, next?.level !== ex.level ? "Next level" : step.lesson ? "Next lesson" : "Next exercise"));
+  current.next.replaceChildren(next ? go({ class: "button" }, "Skip") : "",
     el("button", { class: "primary", onclick: () => check(true) }, ex.answer ? "Check answer" : "Check my work"));
 }
 
@@ -404,15 +542,15 @@ addEventListener("pagehide", () => {
 
 /* ---- Terminal ---- */
 
-const term = new Terminal({
+const look = {
   fontFamily: '"Plex Mono", ui-monospace, Menlo, Consolas, monospace', fontSize: 15, lineHeight: 1.25,
-  cursorBlink: true, scrollback: 5000, allowProposedApi: false, macOptionIsMeta: true,
   theme: {
     background: "#15161c", foreground: "#e4e6ee", cursor: "#9aa0ff", cursorAccent: "#15161c", selectionBackground: "#3d4070",
     black: "#23252e", red: "#ff8b7b", green: "#5fd6ae", yellow: "#f0c36a", blue: "#9aa0ff", magenta: "#e39df0", cyan: "#6fd0e6", white: "#e4e6ee",
     brightBlack: "#7d8294", brightRed: "#ffaa9e", brightGreen: "#8be6c6", brightYellow: "#ffdb94", brightBlue: "#b9bdff", brightMagenta: "#efbff8", brightCyan: "#9be2f2", brightWhite: "#ffffff",
   },
-});
+};
+const term = new Terminal({ ...look, cursorBlink: true, scrollback: 5000, allowProposedApi: false, macOptionIsMeta: true });
 const fit = new FitAddon();
 term.loadAddon(fit);
 let socket = null, replaying = false, retry = 0, wasOpen = false;
@@ -504,6 +642,7 @@ $("reset").addEventListener("click", async () => {
     socket = null;
     connect();
     if (current) await prepare(current);
+    else if (studying) await api("lesson", { id: studying.id, practise: true });
   } catch (err) {
     lamp("error", "Not running", err.message, connect);
   } finally {
@@ -516,8 +655,9 @@ $("reset").addEventListener("click", async () => {
 
 const setSplit = (px) => {
   const value = Math.round(Math.max(340, Math.min(px, innerWidth - 420)));
-  $("main").style.setProperty("--guide", `${value}px`);
-  localStorage.setItem("guide", value);
+  const name = studying ? "guide-lesson" : "guide"; // lessons are read, so they get their own width
+  $("main").style.setProperty(`--${name}`, `${value}px`);
+  localStorage.setItem(name, value);
 };
 $("grip").addEventListener("pointerdown", (e) => {
   e.preventDefault();
@@ -536,7 +676,28 @@ $("grip").addEventListener("keydown", (e) => {
 async function route() {
   const id = location.hash.match(/^#\/x\/([a-z0-9-]+)$/)?.[1];
   const ex = order.find((e) => e.id === id);
+  const lessonId = location.hash.match(/^#\/learn\/([a-z0-9-]+)$/)?.[1];
+  player?.stop();
+  studying = course.levels.flatMap((l) => l.lessons).find((l) => l.id === lessonId && l.learn) || null;
   drawTotal();
+  if (location.hash === "#/commands") {
+    current = null;
+    $("main").className = "home";
+    $("crumb").replaceChildren(el("a", { href: "#/" }, "Course"), el("span", {}, "Command guide"));
+    document.title = `Command guide · ${course.name}`;
+    showOutline(false);
+    return drawCommands();
+  }
+  if (studying) {
+    current = null;
+    progress.position = studying.exercises[0].id;
+    api("lesson", { id: studying.id }).catch(() => {});
+    document.title = `${studying.learn.title} · ${course.name}`;
+    $("main").className = "work learn";
+    outlineDefault();
+    drawLesson();
+    return;
+  }
   if (!ex) {
     current = null;
     $("main").className = "home";
@@ -562,7 +723,7 @@ async function route() {
   await prepare(here);
 }
 
-if (localStorage.getItem("guide")) setSplit(parseFloat(localStorage.getItem("guide")));
+for (const name of ["guide", "guide-lesson"]) if (localStorage.getItem(name)) $("main").style.setProperty(`--${name}`, `${parseFloat(localStorage.getItem(name))}px`);
 try {
   await Promise.all([loadCourse(), document.fonts.load('15px "Plex Mono"')]);
   addEventListener("hashchange", route);

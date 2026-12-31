@@ -9,8 +9,11 @@ CREATE TABLE IF NOT EXISTS exercise (
   draft TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS note (lesson TEXT PRIMARY KEY, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lesson (id TEXT PRIMARY KEY, read_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
+
+ORDER = "2"  # goes up when exercises move to another level
 
 
 class Store:
@@ -19,6 +22,9 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        if self.get("order") != ORDER:  # the course was put in a new order, so "where you left off" means nothing now
+            self.db.execute("DELETE FROM kv WHERE key = 'position'")
+            self.set("order", ORDER)
 
     def _touch(self, ex):
         self.db.execute("INSERT OR IGNORE INTO exercise(id) VALUES (?)", (ex,))
@@ -49,6 +55,9 @@ class Store:
     def note(self, lesson, body):
         self.db.execute("INSERT OR REPLACE INTO note VALUES (?, ?)", (lesson, body))
 
+    def read(self, lesson):
+        self.db.execute("INSERT OR IGNORE INTO lesson VALUES (?, ?)", (lesson, time.time()))
+
     def set(self, key, value):
         self.db.execute("INSERT OR REPLACE INTO kv VALUES (?, ?)", (key, value))
 
@@ -60,8 +69,9 @@ class Store:
         return {
             "exercises": {r["id"]: dict(r) for r in self.db.execute("SELECT * FROM exercise")},
             "notes": {r["lesson"]: r["body"] for r in self.db.execute("SELECT * FROM note")},
+            "lessons": {r["id"]: r["read_at"] for r in self.db.execute("SELECT * FROM lesson")},
             "position": self.get("position"),
         }
 
     def clear(self):
-        self.db.executescript("DELETE FROM exercise; DELETE FROM note; DELETE FROM kv;")
+        self.db.executescript("DELETE FROM exercise; DELETE FROM note; DELETE FROM lesson; DELETE FROM kv WHERE key = 'position';")

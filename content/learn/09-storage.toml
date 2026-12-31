@@ -1,0 +1,182 @@
+[space]
+title = "Where did the disk space go?"
+commands = [
+  { use = "df -h", does = "shows how full the disks are" },
+  { use = "df -i", does = "shows how many inodes are used" },
+  { use = "du -sh FOLDER/*", does = "adds up each folder inside a folder" },
+  { use = "du -h --max-depth=1 FOLDER", does = "does the same, one level deep" },
+  { use = "sort -h", does = "sorts sizes such as 12M and 3G" },
+]
+objectives = [
+  { text = "Check how full a server is", by = ["df-human"] },
+  { text = "Track down what takes up the space", by = ["du-biggest"] },
+]
+text = '''
+A full disk causes strange failures. Databases stop, logins hang, and services fail with messages that never mention the disk. So check it early.
+
+## Two views that don't always agree
+
+- `df` asks the **filesystem** how full it is
+- `du` adds up the **files** it can see
+
+When `df` reports much more than `du`, there are three usual reasons:
+
+1. A deleted file is still open. Find it with `sudo lsof +L1`.
+2. Files are hidden under a mount point, written there before something was mounted on top.
+3. `du` couldn't read some folders. Run it with `sudo`.
+
+## The hunt
+
+Start at the top and follow the largest number down:
+
+`sudo du -xh --max-depth=1 / | sort -h`
+
+`-x` stays on one filesystem, which skips `/proc` and network shares. Repeat it inside the biggest folder until you find the cause.
+
+The usual suspects are `/var/log`, `/var/lib/docker`, the package cache (`sudo apt clean`), the journal (`journalctl --vacuum-size=500M`), and old backups in somebody's home folder.
+
+## Full, but not full
+
+Every file needs an inode, and ext4 creates a fixed number of them. Millions of tiny files can use them all, and then you get "No space left on device" with gigabytes free. `df -i` shows it.
+
+## Growing a disk on AWS
+
+Enlarging the EBS volume is only the first of three steps:
+
+1. Change the size of the volume
+2. Grow the partition: `sudo growpart /dev/nvme0n1 1`
+3. Grow the filesystem: `sudo resize2fs /dev/nvme0n1p1` for ext4, or `sudo xfs_growfs /` for XFS
+
+It works while the server is running. Take a snapshot first, and check the names with `lsblk`, because they differ between instances.
+'''
+setup = '''rm -rf /srv/usage; mkdir -p /srv/usage/{app,logs/archive/2024,uploads}; head -c 1M /dev/urandom > /srv/usage/app/bin; head -c 14M /dev/urandom > /srv/usage/logs/archive/2024/debug.log; head -c 3M /dev/urandom > /srv/usage/uploads/a.png; echo hi > /srv/usage/logs/today.log; chmod -R a+rX /srv/usage'''
+cleanup = "rm -rf /srv/usage"
+demo = [
+  { say = "How full is it? `-h` gives readable units. We leave out the in-memory filesystems.", run = "df -h -x tmpfs -x devtmpfs", note = "Look at Use% and at the last column. The two lines here are the same disk, because this machine is a container." },
+  { say = "Check the inodes as well. They can run out on their own.", run = "df -i /" },
+  { say = "Now find what is large. One level at a time, sorted by size.", run = "du -h --max-depth=1 /srv/usage | sort -h", note = "The last line is the total. Just above it is the biggest folder: `logs`." },
+  { say = "Go into the largest one and ask again.", run = "du -h --max-depth=1 /srv/usage/logs | sort -h" },
+  { say = "Nearly there. List the biggest files below it.", run = "find /srv/usage/logs -type f -size +5M -exec ls -lh {} +", note = "An old debug log. Before you delete it, check that nobody needs it and nothing has it open." },
+]
+quiz = [
+  { ask = "`df -h` shows 40% used, but writing fails with \"No space left on device\". What do you check?", right = "`df -i`, because the inodes may be used up", wrong = ["`free -h`, because memory may be full", "Nothing, it's a bug in `df`"], why = "Every file needs an inode. Many tiny files can use up all of them long before the space is gone." },
+]
+
+[archives]
+title = "Archives and restores"
+commands = [
+  { use = "tar -czf FILE.tar.gz FOLDER", does = "packs a folder" },
+  { use = "tar -czf FILE.tar.gz -C PARENT FOLDER", does = "packs it with short paths inside" },
+  { use = "tar -tzf FILE.tar.gz", does = "lists what is in an archive" },
+  { use = "tar -xzf FILE.tar.gz -C WHERE", does = "unpacks it into a folder" },
+  { use = "tar -xzf FILE.tar.gz -C WHERE PATH", does = "unpacks only one file" },
+  { use = "rsync -avn FROM/ TO/", does = "shows what a copy would do. Leave out `n` to do it" },
+]
+objectives = [
+  { text = "Pack a folder with clean paths inside", by = ["tar-create"] },
+  { text = "Restore one file without touching the live ones", by = ["tar-extract-one"] },
+]
+text = '''
+`tar` packs a folder tree into one file and remembers owners, permissions and dates. It's the usual way to hand over software, move a folder to another server, or take a quick backup.
+
+## Three things you do with it
+
+- **C**reate: `tar -czf out.tar.gz FOLDER`
+- Lis**t**: `tar -tzf out.tar.gz`
+- E**x**tract: `tar -xzf out.tar.gz -C WHERE`
+
+`f` means the file name comes next, so keep it last. `z` is gzip. When reading, current versions of `tar` work out the compression by themselves, so `tar -xf` is enough.
+
+## Think about the paths inside
+
+An archive remembers the paths as you gave them. Use `-C` to step into the parent folder first, so you get `website/index.html` and not `home/sam/website/index.html`.
+
+## Before you extract
+
+List it first. Someone else's archive may not have a single folder at the top, and then it scatters its files into wherever you are. Extract into an empty folder and look.
+
+## Copying to another server
+
+`rsync -a SOURCE/ user@host:/target/` sends only what changed, and can continue after an interruption. The slash at the end of the source means "the contents of this folder". Use `-n` to see what it would do, and be careful with `--delete`.
+
+## A backup is only as good as its restore
+
+An archive nobody has ever restored is a hope, not a backup. Restore one to a side folder now and then, and compare. Keep one copy on another machine, and one that the server itself can't delete.
+'''
+setup = '''rm -rf $H/ar; mkdir -p $H/ar/project/src $H/ar/restore; cd $H/ar; echo 'print("v1")' > project/src/main.py; echo 'color = blue' > project/settings.ini; chown -R student: $H/ar'''
+cleanup = "rm -rf /home/student/ar"
+demo = [
+  { say = "Pack the folder `project`. Create, gzip, file name.", run = "cd ~/ar; tar -czf project.tar.gz project; ls -lh project.tar.gz" },
+  { say = "Look inside without extracting.", run = "tar -tzf project.tar.gz", note = "Everything sits below `project/`. That's a well-behaved archive." },
+  { say = "Something goes wrong: the settings get overwritten.", run = "echo oops > project/settings.ini; cat project/settings.ini" },
+  { say = "Restore only that file, into a side folder, so nothing live gets replaced yet.", run = "tar -xzf project.tar.gz -C restore project/settings.ini; find restore -type f" },
+  { say = "Compare it with the live file before you decide.", run = "diff restore/project/settings.ini project/settings.ini", note = "The restored copy has the right content.", fails = true },
+  { say = "Now put it back. `-a` keeps its original date and permissions.", run = "cp -a restore/project/settings.ini project/; cat project/settings.ini" },
+  { say = "`rsync` copies whole trees. `-n` is a dry run and `-v` shows what it would do.", run = "rsync -avn project/ copy/", note = "It would copy these. Leave out the `n` to do it." },
+]
+quiz = [
+  { ask = "What is the safest way to look at an archive from the internet?", right = "List it with `tar -t`, then extract it into an empty folder", wrong = ["Extract it as root, so permissions are kept", "Extract it in your home folder and delete what you don't want"], why = "Listing shows whether it has one top folder. An empty folder keeps any surprise in one place." },
+]
+
+[filesystems]
+title = "Disks, filesystems and mounting"
+commands = [
+  { use = "lsblk -f", does = "shows disks, partitions and filesystems" },
+  { use = "mkfs.ext4 -L NAME DISK", does = "creates a filesystem with a label. It erases the disk" },
+  { use = "e2fsck -f DISK", does = "checks an unmounted filesystem completely" },
+  { use = "blkid DISK", does = "shows the label and UUID" },
+  { use = "sudo mount -t TYPE -o OPTIONS SOURCE FOLDER", does = "attaches a filesystem to a folder" },
+  { use = "sudo mount FOLDER", does = "mounts something that is listed in `/etc/fstab`" },
+  { use = "sudo umount FOLDER", does = "detaches it again" },
+  { use = "findmnt FOLDER", does = "shows what is mounted there" },
+]
+objectives = [
+  { text = "Create and check a filesystem", by = ["mkfs-image", "fsck-image"] },
+  { text = "Mount something by hand", by = ["mount-tmpfs"] },
+  { text = "Make a mount survive a reboot, without risking the boot", by = ["fstab-line"] },
+]
+text = '''
+A new disk is just a long row of numbered blocks. Several layers turn it into a folder you can use.
+
+## The layers
+
+1. **Disk**, such as `/dev/nvme1n1` or `/dev/sdb`
+2. **Partition**, a slice of it, such as `/dev/nvme1n1p1`. Optional for data disks.
+3. **LVM**, if used: it joins disks into a pool, and you cut **logical volumes** out of that. You can grow them later, and even add disks.
+4. **Filesystem**, which organises files in it. **ext4** is the usual one on Ubuntu, and **XFS** on Red Hat and Amazon Linux. XFS can grow but never shrink.
+5. **Mount**, which attaches it to a folder
+
+`lsblk -f` shows all the layers in one picture.
+
+## Mounting
+
+`sudo mount /dev/nvme1n1 /data` makes it appear at `/data`. Whatever was in that folder before is hidden until you unmount.
+
+If `umount` says the target is **busy**, somebody is using it. `sudo fuser -vm /data` shows who, and it's often a shell that is standing in the folder.
+
+## /etc/fstab
+
+This file lists what to mount at boot. Each line has six fields: what, where, type, options, and two numbers that are usually `0 2`, or `0 0` when there is nothing to check.
+
+- Name the disk by **UUID**. Device names can change between boots, especially on cloud servers. `blkid` shows it.
+- Use **nofail** for data disks. Without it, a missing disk can stop the server from booting, and on a cloud server you may have no console to fix that.
+- Test before you reboot: `sudo findmnt --verify`, then `sudo mount -a`
+
+## Checking
+
+`fsck` repairs a filesystem, and only while it isn't mounted. Running it on a mounted one can destroy data. If the kernel finds damage, it may turn the filesystem **read-only**. Look at `journalctl -k`, and copy your data away before anything else.
+'''
+setup = '''umount /mnt/data 2>/dev/null; umount /mnt/fast 2>/dev/null; rm -f $H/newdisk.img; truncate -s 64M $H/newdisk.img; chown student: $H/newdisk.img; mkdir -p /mnt/fast; touch /etc/fstab; sed -i '\#/mnt/fast#d' /etc/fstab; systemctl daemon-reload'''
+cleanup = "umount /mnt/fast; rm -f /home/student/newdisk.img; sed -i '\\#/mnt/fast#d' /etc/fstab; rmdir /mnt/fast"
+demo = [
+  { say = "This file stands in for a new, empty disk. What is on it?", run = "file newdisk.img", note = "Just data, no filesystem. Always check before the next step, because it erases what is there." },
+  { say = "Create an ext4 filesystem with a label.", run = "mkfs.ext4 -L archive newdisk.img 2>&1 | tail -n 5" },
+  { say = "Look at its label and UUID, its permanent name.", run = "/usr/sbin/blkid newdisk.img", note = "In `/etc/fstab` you would write `UUID=` followed by this, so it's found under any device name." },
+  { say = "Now mounting. A container can't attach that file, so we use a filesystem in memory. The steps are the same.", run = "sudo mount -t tmpfs -o size=20m tmpfs /mnt/fast; findmnt /mnt/fast" },
+  { say = "Try to unmount it while you are standing inside.", run = "cd /mnt/fast; sudo umount /mnt/fast", note = "Busy. Here the culprit is your own shell.", fails = true },
+  { say = "Step out and it works.", run = "cd; sudo umount /mnt/fast; findmnt /mnt/fast || echo 'not mounted'" },
+  { say = "Make it permanent with a line in `fstab`, then test that line without a reboot.", run = "echo 'tmpfs /mnt/fast tmpfs size=20m,nofail 0 0' | sudo tee -a /etc/fstab; sudo systemctl daemon-reload; sudo mount /mnt/fast; findmnt /mnt/fast", note = "`mount` found the rest in `fstab`. systemd reads that file too, which is why we reloaded it. If it works now, it works at boot." },
+]
+quiz = [
+  { ask = "Why add `nofail` to a data disk in `/etc/fstab`?", right = "So the server still boots if the disk is missing", wrong = ["So the disk can't fail", "So `fsck` is skipped"], why = "Without it, a missing disk can leave you in emergency mode. On a cloud server that is a long evening." },
+]

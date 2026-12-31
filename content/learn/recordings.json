@@ -1,0 +1,1476 @@
+{
+ "addresses": [
+  {
+   "run": "ip -br addr",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[1;36mlo               \u001b[0mUNKNOWN        \u001b[1;35m127.0.0.1\u001b[0m/8 \r\n\u001b[1;36meth0@if2         \u001b[0m\u001b[1;32mUP             \u001b[0m\u001b[1;35m10.20.0.10\u001b[0m/24 \r\n"
+  },
+  {
+   "run": "ip route",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "default via \u001b[1;35m10.20.0.1 \u001b[0mdev \u001b[1;36meth0 \u001b[0m\r\n\u001b[1;35m10.20.0.0/24 \u001b[0mdev \u001b[1;36meth0 \u001b[0mproto kernel scope link src \u001b[1;35m10.20.0.10 \u001b[0m\r\n"
+  },
+  {
+   "run": "ip route get 10.20.0.1",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[1;35m10.20.0.1 \u001b[0mdev \u001b[1;36meth0 \u001b[0msrc \u001b[1;35m10.20.0.10 \u001b[0muid 1000 \r\n    cache \r\n"
+  },
+  {
+   "run": "ip route get 8.8.8.8",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[1;35m8.8.8.8 \u001b[0mvia \u001b[1;35m10.20.0.1 \u001b[0mdev \u001b[1;36meth0 \u001b[0msrc \u001b[1;35m10.20.0.10 \u001b[0muid 1000 \r\n    cache \r\n"
+  },
+  {
+   "run": "ping -c 2 10.20.0.1",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "PING 10.20.0.1 (10.20.0.1) 56(84) bytes of data.\r\n64 bytes from 10.20.0.1: icmp_seq=1 ttl=64 time=0.370 ms\r\n64 bytes from 10.20.0.1: icmp_seq=2 ttl=64 time=0.040 ms\r\n\r\n--- 10.20.0.1 ping statistics ---\r\n2 packets transmitted, 2 received, 0% packet loss, time 1027ms\r\nrtt min/avg/max/mdev = 0.040/0.205/0.370/0.165 ms\r\n"
+  },
+  {
+   "run": "sudo ip addr add 10.20.0.60/24 dev eth0; ip -br addr show eth0",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[1;36meth0@if2         \u001b[0m\u001b[1;32mUP             \u001b[0m\u001b[1;35m10.20.0.10\u001b[0m/24 \u001b[1;35m10.20.0.60\u001b[0m/24 \r\n"
+  },
+  {
+   "run": "sudo ip addr del 10.20.0.60/24 dev eth0; ip -br addr show eth0",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[1;36meth0@if2         \u001b[0m\u001b[1;32mUP             \u001b[0m\u001b[1;35m10.20.0.10\u001b[0m/24 \r\n"
+  }
+ ],
+ "archives": [
+  {
+   "run": "cd ~/ar; tar -czf project.tar.gz project; ls -lh project.tar.gz",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "-rw-r--r-- 1 student student 229 Dec 31 06:28 \u001b[0m\u001b[01;31mproject.tar.gz\u001b[0m\r\n"
+  },
+  {
+   "run": "tar -tzf project.tar.gz",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/ar\u001b[0m$ ",
+   "out": "project/\r\nproject/src/\r\nproject/src/main.py\r\nproject/settings.ini\r\n"
+  },
+  {
+   "run": "echo oops > project/settings.ini; cat project/settings.ini",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/ar\u001b[0m$ ",
+   "out": "oops\r\n"
+  },
+  {
+   "run": "tar -xzf project.tar.gz -C restore project/settings.ini; find restore -type f",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/ar\u001b[0m$ ",
+   "out": "restore/project/settings.ini\r\n"
+  },
+  {
+   "run": "diff restore/project/settings.ini project/settings.ini",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/ar\u001b[0m$ ",
+   "out": "1c1\r\n< color = blue\r\n---\r\n> oops\r\n"
+  },
+  {
+   "run": "cp -a restore/project/settings.ini project/; cat project/settings.ini",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/ar\u001b[0m$ ",
+   "out": "color = blue\r\n"
+  },
+  {
+   "run": "rsync -avn project/ copy/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/ar\u001b[0m$ ",
+   "out": "sending incremental file list\r\ncreated directory copy\r\n./\r\nsettings.ini\r\nsrc/\r\nsrc/main.py\r\n\r\nsent 153 bytes  received 56 bytes  418.00 bytes/sec\r\ntotal size is 25  speedup is 0.12 (DRY RUN)\r\n"
+  }
+ ],
+ "certificates": [
+  {
+   "run": "cd ~/tls; openssl x509 -noout -subject -issuer -dates -in site.crt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "subject=CN=www.demo.lab\r\nissuer=CN=www.demo.lab\r\nnotBefore=Dec 31 06:28:37 2026 GMT\r\nnotAfter=Jan 20 06:28:37 2027 GMT\r\n"
+  },
+  {
+   "run": "openssl x509 -noout -checkend 2592000 -in site.crt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/tls\u001b[0m$ ",
+   "out": "Certificate will expire\r\n"
+  },
+  {
+   "run": "openssl x509 -noout -ext subjectAltName -in site.crt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/tls\u001b[0m$ ",
+   "out": "X509v3 Subject Alternative Name: \r\n    DNS:www.demo.lab, DNS:api.demo.lab\r\n"
+  },
+  {
+   "run": "openssl s_client -connect 127.0.0.1:7443 -servername www.demo.lab </dev/null 2>/dev/null | openssl x509 -noout -enddate",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/tls\u001b[0m$ ",
+   "out": "notAfter=Jan 20 06:28:37 2027 GMT\r\n"
+  },
+  {
+   "run": "curl -sS https://www.demo.lab:7443/ -o /dev/null",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/tls\u001b[0m$ ",
+   "out": "curl: (60) SSL certificate OpenSSL verify result: self-signed certificate (18)\r\nMore details here: https://curl.se/docs/sslcerts.html\r\n\r\ncurl failed to verify the legitimacy of the server and therefore could not\r\nestablish a secure connection to it. To learn more about this situation and\r\nhow to fix it, please visit the webpage mentioned above.\r\n"
+  },
+  {
+   "run": "curl -sS --cacert site.crt https://old.demo.lab:7443/ -o /dev/null",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/tls\u001b[0m$ ",
+   "out": "curl: (60) SSL: no alternative certificate subject name matches target hostname 'old.demo.lab'\r\nMore details here: https://curl.se/docs/sslcerts.html\r\n\r\ncurl failed to verify the legitimacy of the server and therefore could not\r\nestablish a secure connection to it. To learn more about this situation and\r\nhow to fix it, please visit the webpage mentioned above.\r\n"
+  },
+  {
+   "run": "curl -sS --cacert site.crt https://www.demo.lab:7443/ -o /dev/null && echo 'connection is fine'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/tls\u001b[0m$ ",
+   "out": "connection is fine\r\n"
+  }
+ ],
+ "containers": [
+  {
+   "run": "sudo unshare --pid --fork --mount-proc ps aux",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\r\nroot           1  0.0  0.0   7212  4144 pts/3    R+   06:28   0:00 ps aux\r\n"
+  },
+  {
+   "run": "sudo unshare --uts --net bash -c 'hostname box; hostname; ip -br link'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "box\r\n\u001b[1;36mlo               \u001b[0m\u001b[1;31mDOWN           \u001b[0m\u001b[1;33m00:00:00:00:00:00 \u001b[0m<LOOPBACK> \r\n"
+  },
+  {
+   "run": "hostname",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "lab\r\n"
+  },
+  {
+   "run": "lsns -p $$ -o NS,TYPE",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "        NS TYPE\r\n4026531834 time\r\n4026532302 user\r\n4026532412 mnt\r\n4026532413 uts\r\n4026532414 ipc\r\n4026532415 pid\r\n4026532416 net\r\n4026532465 cgroup\r\n"
+  },
+  {
+   "run": "sudo systemd-run --unit=boxed -p MemoryMax=40M sleep 300; systemctl show boxed -p MemoryMax",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Running as unit: boxed.service; invocation ID: 37465f94b89f47a9b2be377948e784ea\r\r\nMemoryMax=41943040\r\n"
+  },
+  {
+   "run": "grep CapEff /proc/$$/status; sudo grep CapEff /proc/self/status",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[01;31m\u001b[KCapEff\u001b[m\u001b[K:\t0000000000000000\r\nCapEff:\t00000000802c35fb\r\n"
+  }
+ ],
+ "copy-move": [
+  {
+   "run": "cd ~/photos-old; ls",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[0m\u001b[01;35mimg-1.jpg\u001b[0m  \u001b[01;35mimg-10.jpg\u001b[0m  \u001b[01;35mimg-12.jpg\u001b[0m  \u001b[01;35mimg-3.jpg\u001b[0m  \u001b[01;35mimg-5.jpg\u001b[0m  \u001b[01;35mimg-7.jpg\u001b[0m  \u001b[01;35mimg-9.jpg\u001b[0m\r\n\u001b[01;35mimg-1.png\u001b[0m  \u001b[01;35mimg-11.jpg\u001b[0m  \u001b[01;35mimg-2.jpg\u001b[0m   \u001b[01;35mimg-4.jpg\u001b[0m  \u001b[01;35mimg-6.jpg\u001b[0m  \u001b[01;35mimg-8.jpg\u001b[0m  notes.txt\r\n"
+  },
+  {
+   "run": "ls img-*",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/photos-old\u001b[0m$ ",
+   "out": "\u001b[0m\u001b[01;35mimg-1.jpg\u001b[0m  \u001b[01;35mimg-10.jpg\u001b[0m  \u001b[01;35mimg-12.jpg\u001b[0m  \u001b[01;35mimg-3.jpg\u001b[0m  \u001b[01;35mimg-5.jpg\u001b[0m  \u001b[01;35mimg-7.jpg\u001b[0m  \u001b[01;35mimg-9.jpg\u001b[0m\r\n\u001b[01;35mimg-1.png\u001b[0m  \u001b[01;35mimg-11.jpg\u001b[0m  \u001b[01;35mimg-2.jpg\u001b[0m   \u001b[01;35mimg-4.jpg\u001b[0m  \u001b[01;35mimg-6.jpg\u001b[0m  \u001b[01;35mimg-8.jpg\u001b[0m\r\n"
+  },
+  {
+   "run": "ls img-?.jpg",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/photos-old\u001b[0m$ ",
+   "out": "\u001b[0m\u001b[01;35mimg-1.jpg\u001b[0m  \u001b[01;35mimg-3.jpg\u001b[0m  \u001b[01;35mimg-5.jpg\u001b[0m  \u001b[01;35mimg-7.jpg\u001b[0m  \u001b[01;35mimg-9.jpg\u001b[0m\r\n\u001b[01;35mimg-2.jpg\u001b[0m  \u001b[01;35mimg-4.jpg\u001b[0m  \u001b[01;35mimg-6.jpg\u001b[0m  \u001b[01;35mimg-8.jpg\u001b[0m\r\n"
+  },
+  {
+   "run": "ls img-[1-3].jpg",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/photos-old\u001b[0m$ ",
+   "out": "\u001b[0m\u001b[01;35mimg-1.jpg\u001b[0m  \u001b[01;35mimg-2.jpg\u001b[0m  \u001b[01;35mimg-3.jpg\u001b[0m\r\n"
+  },
+  {
+   "run": "rm img-[1-3].jpg; ls",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/photos-old\u001b[0m$ ",
+   "out": "\u001b[0m\u001b[01;35mimg-1.png\u001b[0m   \u001b[01;35mimg-11.jpg\u001b[0m  \u001b[01;35mimg-4.jpg\u001b[0m  \u001b[01;35mimg-6.jpg\u001b[0m  \u001b[01;35mimg-8.jpg\u001b[0m  notes.txt\r\n\u001b[01;35mimg-10.jpg\u001b[0m  \u001b[01;35mimg-12.jpg\u001b[0m  \u001b[01;35mimg-5.jpg\u001b[0m  \u001b[01;35mimg-7.jpg\u001b[0m  \u001b[01;35mimg-9.jpg\u001b[0m\r\n"
+  },
+  {
+   "run": "cd ~/mess; ls",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/photos-old\u001b[0m$ ",
+   "out": " -v   draft.txt   team  \u001b[0m\u001b[01;35m'team photo.jpg'\u001b[0m\r\n"
+  },
+  {
+   "run": "rm team photo.jpg; ls",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/mess\u001b[0m$ ",
+   "out": "rm: cannot remove 'photo.jpg': No such file or directory\r\n -v   draft.txt  \u001b[0m\u001b[01;35m'team photo.jpg'\u001b[0m\r\n"
+  },
+  {
+   "run": "rm \"team photo.jpg\" ./-v; ls",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/mess\u001b[0m$ ",
+   "out": "draft.txt\r\n"
+  }
+ ],
+ "creating": [
+  {
+   "run": "echo api/{dev,prod}/{config,logs}",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "api/dev/config api/dev/logs api/prod/config api/prod/logs\r\n"
+  },
+  {
+   "run": "mkdir -p api/{dev,prod}/{config,logs}",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "tree api",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[01;34mapi\u001b[0m\r\n├── \u001b[01;34mdev\u001b[0m\r\n│   ├── \u001b[01;34mconfig\u001b[0m\r\n│   └── \u001b[01;34mlogs\u001b[0m\r\n└── \u001b[01;34mprod\u001b[0m\r\n    ├── \u001b[01;34mconfig\u001b[0m\r\n    └── \u001b[01;34mlogs\u001b[0m\r\n\r\n7 directories, 0 files\r\n"
+  },
+  {
+   "run": "ls -l blog",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "total 8\r\nlrwxrwxrwx 1 student root   14 Dec 31 06:28 \u001b[0m\u001b[01;36mlatest\u001b[0m -> posts/first.md\r\ndrwxr-xr-x 2 student root 4096 Dec 31 06:28 \u001b[01;34mposts\u001b[0m\r\n-rw------- 1 student root    9 Dec 11 06:28 private.env\r\n"
+  },
+  {
+   "run": "cp -r blog blog-copy; ls -l blog-copy",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "total 8\r\nlrwxrwxrwx 1 student student   14 Dec 31 06:28 \u001b[0m\u001b[01;36mlatest\u001b[0m -> posts/first.md\r\ndrwxr-xr-x 2 student student 4096 Dec 31 06:28 \u001b[01;34mposts\u001b[0m\r\n-rw------- 1 student student    9 Dec 31 06:28 private.env\r\n"
+  },
+  {
+   "run": "cp -a blog blog-backup; ls -l blog-backup",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "total 8\r\nlrwxrwxrwx 1 student student   14 Dec 31 06:28 \u001b[0m\u001b[01;36mlatest\u001b[0m -> posts/first.md\r\ndrwxr-xr-x 2 student student 4096 Dec 31 06:28 \u001b[01;34mposts\u001b[0m\r\n-rw------- 1 student student    9 Dec 11 06:28 private.env\r\n"
+  },
+  {
+   "run": "diff -r blog blog-backup && echo identical",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "identical\r\n"
+  }
+ ],
+ "editing": [
+  {
+   "run": "cat /etc/mailgate.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "# mail gateway\r\nlisten = 25\r\nrelay = old-relay.lab\r\ntimeout = 30\r\n"
+  },
+  {
+   "run": "sudo cp -a /etc/mailgate.conf /etc/mailgate.conf.bak",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "sudo vi -es -c '%s/old-relay/new-relay/' -c wq /etc/mailgate.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "diff /etc/mailgate.conf.bak /etc/mailgate.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "3c3\r\n< relay = old-relay.lab\r\n---\r\n> relay = new-relay.lab\r\n"
+  },
+  {
+   "run": "sudo cp -a /etc/mailgate.conf.bak /etc/mailgate.conf; grep relay /etc/mailgate.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[01;31m\u001b[Krelay\u001b[m\u001b[K = old-\u001b[01;31m\u001b[Krelay\u001b[m\u001b[K.lab\r\n"
+  }
+ ],
+ "filesystems": [
+  {
+   "run": "file newdisk.img",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "newdisk.img: data\r\n"
+  },
+  {
+   "run": "mkfs.ext4 -L archive newdisk.img 2>&1 | tail -n 5",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Allocating group tables: 0/1\b\b\b   \b\b\bdone                            \r\nWriting inode tables: 0/1\b\b\b   \b\b\bdone                            \r\nCreating journal (1024 blocks): done\r\nWriting superblocks and filesystem accounting information: 0/1\b\b\b   \b\b\bdone\r\n\r\n"
+  },
+  {
+   "run": "/usr/sbin/blkid newdisk.img",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "newdisk.img: LABEL=\"archive\" UUID=\"7bccdad4-24ed-4357-ba8b-c07dd49c961b\" BLOCK_SIZE=\"4096\" TYPE=\"ext4\"\r\n"
+  },
+  {
+   "run": "sudo mount -t tmpfs -o size=20m tmpfs /mnt/fast; findmnt /mnt/fast",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "TARGET    SOURCE FSTYPE OPTIONS\r\n/mnt/fast tmpfs  tmpfs  rw,relatime,size=20480k,uid=30033,gid=30033\r\n"
+  },
+  {
+   "run": "cd /mnt/fast; sudo umount /mnt/fast",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "umount: /mnt/fast: target is busy.\r\n"
+  },
+  {
+   "run": "cd; sudo umount /mnt/fast; findmnt /mnt/fast || echo 'not mounted'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m/mnt/fast\u001b[0m$ ",
+   "out": "not mounted\r\n"
+  },
+  {
+   "run": "echo 'tmpfs /mnt/fast tmpfs size=20m,nofail 0 0' | sudo tee -a /etc/fstab; sudo systemctl daemon-reload; sudo mount /mnt/fast; findmnt /mnt/fast",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "tmpfs /mnt/fast tmpfs size=20m,nofail 0 0\r\r\nTARGET    SOURCE FSTYPE OPTIONS\r\n/mnt/fast tmpfs  tmpfs  rw,relatime,size=20480k,uid=30033,gid=30033\r\n"
+  }
+ ],
+ "find": [
+  {
+   "run": "cd ~/fd; find . -type f",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "./cache/thumbs.bin\r\n./exports/day-3.csv\r\n./exports/day-1.csv\r\n./exports/day-2.csv\r\n./exports/README\r\n./exports/day-4.csv\r\n./conf/web.ini\r\n./conf/db.ini\r\n"
+  },
+  {
+   "run": "find . -type f -size +10M",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/fd\u001b[0m$ ",
+   "out": "./cache/thumbs.bin\r\n"
+  },
+  {
+   "run": "find . -type f -size +10M -exec ls -lh {} +",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/fd\u001b[0m$ ",
+   "out": "-rw-r--r-- 1 student root 12M Dec 21 06:28 ./cache/thumbs.bin\r\n"
+  },
+  {
+   "run": "find conf -mmin -60 -type f",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/fd\u001b[0m$ ",
+   "out": "conf/db.ini\r\n"
+  },
+  {
+   "run": "find exports -name '*.csv' -mtime +30",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/fd\u001b[0m$ ",
+   "out": "exports/day-1.csv\r\nexports/day-2.csv\r\n"
+  },
+  {
+   "run": "find exports -name '*.csv' -mtime +30 -delete; ls exports",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/fd\u001b[0m$ ",
+   "out": "README  day-3.csv  day-4.csv\r\n"
+  }
+ ],
+ "following-paths": [
+  {
+   "run": "pwd",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "/home/student\r\n"
+  },
+  {
+   "run": "cd /var/log",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "cd ..",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m/var/log\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "cd; ls -l site-settings",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m/var\u001b[0m$ ",
+   "out": "lrwxrwxrwx 1 root root 26 Dec 31 06:28 \u001b[0m\u001b[01;36msite-settings\u001b[0m -> /srv/site/current/site.ini\r\n"
+  },
+  {
+   "run": "ls -l /srv/site",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "total 8\r\nlrwxrwxrwx 1 root root    3 Dec 31 06:28 \u001b[0m\u001b[01;36mcurrent\u001b[0m -> \u001b[01;34mv42\u001b[0m\r\ndrwxr-xr-x 2 root root 4096 Dec 31 06:28 \u001b[01;34mv41\u001b[0m\r\ndrwxr-xr-x 2 root root 4096 Dec 31 06:28 \u001b[01;34mv42\u001b[0m\r\n"
+  },
+  {
+   "run": "readlink -f site-settings",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "/srv/site/v42/site.ini\r\n"
+  },
+  {
+   "run": "echo $PATH",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\r\n"
+  },
+  {
+   "run": "type -a ls",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "ls is aliased to `ls --color=auto'\r\nls is /usr/bin/ls\r\nls is /bin/ls\r\n"
+  }
+ ],
+ "getting-help": [
+  {
+   "run": "man -k 'space usage'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "gnudf (1)            - report file system space usage\r\ngnudu (1)            - estimate file space usage\r\nrust-du (1)          - Estimate file space usage\r\n"
+  },
+  {
+   "run": "du --help | head -n 12",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Estimate file space usage\r\n\r\nUsage: du [OPTION]... [FILE]...\r\n       du [OPTION]... --files0-from=F\r\n\r\nOptions:\r\n      --help                 Print help information.\r\n  -a, --all                  write counts for all files, not just directories\r\n  -A, --apparent-size        print apparent sizes, rather than disk usage although the\r\n                             apparent size is usually smaller, it may be larger due to holes\r\n                             in ('sparse') files, internal fragmentation, indirect blocks,\r\n                             and the like\r\n"
+  },
+  {
+   "run": "du --help | grep -E 'human|summarize'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "                             --max-depth=0 is the same as --\u001b[01;31m\u001b[Ksummarize\u001b[m\u001b[K\r\n  -h, --\u001b[01;31m\u001b[Khuman\u001b[m\u001b[K-readable       print sizes in \u001b[01;31m\u001b[Khuman\u001b[m\u001b[K readable format (e.g., 1K 234M 2G)\r\n  -s, --\u001b[01;31m\u001b[Ksummarize\u001b[m\u001b[K            display only a total for each argument\r\n      --files0-from <FILE>   \u001b[01;31m\u001b[Ksummarize\u001b[m\u001b[K device usage of the NUL-terminated file names\r\n"
+  },
+  {
+   "run": "du -sh /usr/share/man",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "9.0M\t/usr/share/man\r\n"
+  },
+  {
+   "run": "type du",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "du is hashed (/usr/bin/du)\r\n"
+  },
+  {
+   "run": "type umask",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "umask is a shell builtin\r\n"
+  },
+  {
+   "run": "help umask | head -n 6",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "umask: umask [-p] [-S] [mode]\r\n    Display or set file mode mask.\r\n    \r\n    Sets the user file-creation mask to MODE.  If MODE is omitted, prints\r\n    the current value of the mask.\r\n    \r\n"
+  }
+ ],
+ "grep": [
+  {
+   "run": "cd ~/gr; grep -i error jobs.log",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "10:04 \u001b[01;31m\u001b[KError\u001b[m\u001b[K: bad row 112\r\n"
+  },
+  {
+   "run": "grep -i -B 2 -A 1 error jobs.log",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/gr\u001b[0m$ ",
+   "out": "10:03 start job 8\r\n10:03 reading orders.csv\r\n10:04 \u001b[01;31m\u001b[KError\u001b[m\u001b[K: bad row 112\r\n10:04 job 8 stopped\r\n"
+  },
+  {
+   "run": "grep -rn gzip .",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/gr\u001b[0m$ ",
+   "out": "\u001b[35m\u001b[K./conf.d/20-tuning.conf\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K1\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K# try \u001b[01;31m\u001b[Kgzip\u001b[m\u001b[K = off if CPU is high\r\n\u001b[35m\u001b[K./conf.d/10-web.conf\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K1\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[01;31m\u001b[Kgzip\u001b[m\u001b[K = on\r\n\u001b[35m\u001b[K./main.conf\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K2\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K# \u001b[01;31m\u001b[Kgzip\u001b[m\u001b[K = off\r\n"
+  },
+  {
+   "run": "grep -rn '^gzip' .",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/gr\u001b[0m$ ",
+   "out": "\u001b[35m\u001b[K./conf.d/10-web.conf\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K1\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[01;31m\u001b[Kgzip\u001b[m\u001b[K = on\r\n"
+  },
+  {
+   "run": "grep -v '^#' main.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/gr\u001b[0m$ ",
+   "out": "workers = 4\r\n"
+  },
+  {
+   "run": "grep -c start jobs.log",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/gr\u001b[0m$ ",
+   "out": "3\r\n"
+  }
+ ],
+ "incidents": [
+  {
+   "run": "outside curl -sSm 2 http://10.20.0.10:7600/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "curl: (7) Failed to connect to 10.20.0.10 port 7600 after 0 ms: Could not connect to server\r\n"
+  },
+  {
+   "run": "curl -sSm 2 http://127.0.0.1:7600/; systemctl is-active kiosk",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "curl: (7) Failed to connect to 127.0.0.1 port 7600 after 0 ms: Could not connect to server\r\nfailed\r\n"
+  },
+  {
+   "run": "sudo journalctl -u kiosk -n 4",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Dec 31 06:28:42 lab systemd[1]: Started kiosk.service - Kiosk.\r\nDec 31 06:28:42 lab sh[742]: /bin/sh: 1: cd: can't cd to /srv/kiosk\r\nDec 31 06:28:42 lab systemd[1]: \u001b[0;1;39m\u001b[0;1;31m\u001b[0;1;39mkiosk.service: Main process exited, code=exited, status=2/INVALIDARGUMENT\u001b[0m\r\nDec 31 06:28:42 lab systemd[1]: \u001b[0;1;33m\u001b[0;1;39m\u001b[0;1;33mkiosk.service: Failed with result 'exit-code'.\u001b[0m\r\n"
+  },
+  {
+   "run": "systemctl show -P User kiosk; ls -ld /srv/kiosk",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "kiosk\r\ndrwx------ 2 root root 4096 Dec 31 06:28 \u001b[0m\u001b[01;34m/srv/kiosk\u001b[0m\r\n"
+  },
+  {
+   "run": "sudo chown kiosk: /srv/kiosk; sudo systemctl restart kiosk; sleep 1; curl -sSm 2 http://127.0.0.1:7600/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Welcome to the kiosk\r\n"
+  },
+  {
+   "run": "outside curl -sSm 2 http://10.20.0.10:7600/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "curl: (7) Failed to connect to 10.20.0.10 port 7600 after 0 ms: Could not connect to server\r\n"
+  },
+  {
+   "run": "sudo ss -tlnp | grep 7600; cat /etc/default/kiosk",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "LISTEN 0      5          127.0.0.1:\u001b[01;31m\u001b[K7600\u001b[m\u001b[K      0.0.0.0:*    users:((\"python3\",pid=793,fd=3))\r\nBIND=127.0.0.1\r\n"
+  },
+  {
+   "run": "echo BIND=0.0.0.0 | sudo tee /etc/default/kiosk; sudo systemctl restart kiosk; sleep 1; outside curl -sSm 2 http://10.20.0.10:7600/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "BIND=0.0.0.0\r\r\nWelcome to the kiosk\r\n"
+  }
+ ],
+ "jobs": [
+  {
+   "run": "sleep 600 &",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "[1] 448\r\n"
+  },
+  {
+   "run": "nice -n 19 sleep 700 &",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "[2] 454\r\n"
+  },
+  {
+   "run": "jobs; ps -o pid,ni,cmd -C sleep",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "[1]-  Running                    sleep 600 &\r\n[2]+  Running                    nice -n 19 sleep 700 &\r\n    PID  NI CMD\r\n    448   0 sleep 600\r\n    450   0 sleep 1\r\n    454  19 sleep 700\r\n"
+  },
+  {
+   "run": "kill %1 %2; sleep 0.5; jobs",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "[1]-  Terminated                 sleep 600\r\n[2]+  Terminated                 nice -n 19 sleep 700\r\n"
+  },
+  {
+   "run": "ls -lh /var/tmp/trace; sudo rm /var/tmp/trace/trace.log; ls /var/tmp/trace",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "total 20M\r\n-rw-r--r-- 1 root root 20M Dec 31 06:28 trace.log\r\n"
+  },
+  {
+   "run": "sudo lsof +L1 2>/dev/null | grep trace",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[01;31m\u001b[Ktrace\u001b[m\u001b[K-wri 435    root   3w   REG  0,104 20971520     0 755574 /var/tmp/\u001b[01;31m\u001b[Ktrace\u001b[m\u001b[K/\u001b[01;31m\u001b[Ktrace\u001b[m\u001b[K.log (deleted)\r\nsleep     465    root   3w   REG  0,104 20971520     0 755574 /var/tmp/\u001b[01;31m\u001b[Ktrace\u001b[m\u001b[K/\u001b[01;31m\u001b[Ktrace\u001b[m\u001b[K.log (deleted)\r\n"
+  },
+  {
+   "run": "sudo pkill trace-writer; sleep 1.5; sudo lsof +L1 2>/dev/null | grep trace || echo 'space is free again'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "space is free again\r\n"
+  }
+ ],
+ "journal": [
+  {
+   "run": "journalctl -u invoices -n 6",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Dec 31 06:28:32 lab systemd[1]: Started invoices.service - Invoices.\r\nDec 31 06:28:32 lab invoices[376]: invoices 3.1 starting\r\nDec 31 06:28:32 lab invoices[376]: connecting to db.internal:5432\r\nDec 31 06:28:32 lab invoices[376]: \u001b[0;1;31m\u001b[0;1;39m\u001b[0;1;31mpassword for user invoices was rejected\u001b[0m\r\nDec 31 06:28:32 lab systemd[1]: \u001b[0;1;39m\u001b[0;1;31m\u001b[0;1;39minvoices.service: Main process exited, code=exited, status=2/INVALIDARGUMENT\u001b[0m\r\nDec 31 06:28:32 lab systemd[1]: \u001b[0;1;33m\u001b[0;1;39m\u001b[0;1;33minvoices.service: Failed with result 'exit-code'.\u001b[0m\r\n"
+  },
+  {
+   "run": "journalctl -u invoices -p err -n 5",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Dec 31 06:28:32 lab invoices[376]: \u001b[0;1;31m\u001b[0;1;39m\u001b[0;1;31mpassword for user invoices was rejected\u001b[0m\r\n"
+  },
+  {
+   "run": "journalctl -p err --since '10 min ago' -n 5",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Dec 31 06:28:25 lab systemd[1]: \u001b[0;1;31m\u001b[0;1;39m\u001b[0;1;31msystemd-logind-varlink.socket: Socket service systemd-logind.service not loaded, refusing.\u001b[0m\r\nDec 31 06:28:25 lab systemd[1]: \u001b[0;1;31m\u001b[0;1;39m\u001b[0;1;31mFailed to listen on systemd-logind-varlink.socket - User Login Management Varlink Socket.\u001b[0m\r\nDec 31 06:28:32 lab invoices[376]: \u001b[0;1;31m\u001b[0;1;39m\u001b[0;1;31mpassword for user invoices was rejected\u001b[0m\r\n"
+  },
+  {
+   "run": "crontab -l",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "no crontab for student\r\n"
+  },
+  {
+   "run": "echo '15 3 * * * /usr/bin/uptime >> /home/student/load.log 2>&1' | crontab -; crontab -l",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "15 3 * * * /usr/bin/uptime >> /home/student/load.log 2>&1\r\n"
+  },
+  {
+   "run": "date",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Thu Dec 31 06:28:35 UTC 2026\r\n"
+  }
+ ],
+ "links": [
+  {
+   "run": "cd ~/lnk; ls -li report.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "755519 -rw-r--r-- 1 student root 18 Dec 31 06:28 report.txt\r\n"
+  },
+  {
+   "run": "ln report.txt hard.txt; ln -s report.txt soft.txt; ls -li *.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lnk\u001b[0m$ ",
+   "out": "755519 -rw-r--r-- 2 student root    18 Dec 31 06:28 hard.txt\r\n755519 -rw-r--r-- 2 student root    18 Dec 31 06:28 report.txt\r\n755558 lrwxrwxrwx 1 student student 10 Dec 31 06:28 \u001b[0m\u001b[01;36msoft.txt\u001b[0m -> report.txt\r\n"
+  },
+  {
+   "run": "rm report.txt; cat hard.txt; cat soft.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lnk\u001b[0m$ ",
+   "out": "quarterly numbers\r\ncat: soft.txt: No such file or directory\r\n"
+  },
+  {
+   "run": "ln hard.txt blue/copy.txt; find . -samefile hard.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lnk\u001b[0m$ ",
+   "out": "./hard.txt\r\n./blue/copy.txt\r\n"
+  },
+  {
+   "run": "ln -s blue live; cat live/color",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lnk\u001b[0m$ ",
+   "out": "blue\r\n"
+  },
+  {
+   "run": "rm live; ln -s green live; cat live/color",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lnk\u001b[0m$ ",
+   "out": "green\r\n"
+  },
+  {
+   "run": "ls -l live",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lnk\u001b[0m$ ",
+   "out": "lrwxrwxrwx 1 student student 5 Dec 31 06:28 \u001b[0m\u001b[01;36mlive\u001b[0m -> \u001b[01;34mgreen\u001b[0m\r\n"
+  }
+ ],
+ "logic": [
+  {
+   "run": "cd ~/lp; cat space.sh",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "#!/bin/bash\r\nlimit=${2:-80}\r\nif [[ $# -lt 1 ]]; then\r\n  echo \"usage: $0 FOLDER [LIMIT]\" >&2\r\n  exit 1\r\nfi\r\nused=$(df --output=pcent \"$1\" | tail -n 1 | tr -dc 0-9)\r\nif [[ $used -gt $limit ]]; then\r\n  echo \"$1 is ${used}% full, over ${limit}%\"\r\n  exit 1\r\nfi\r\necho \"$1 is ${used}% full, fine\"\r\n"
+  },
+  {
+   "run": "chmod +x space.sh; ./space.sh",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lp\u001b[0m$ ",
+   "out": "usage: ./space.sh FOLDER [LIMIT]\r\n"
+  },
+  {
+   "run": "./space.sh /",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lp\u001b[0m$ ",
+   "out": "/ is 15% full, fine\r\n"
+  },
+  {
+   "run": "./space.sh / 1 || echo 'would send an alert now'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lp\u001b[0m$ ",
+   "out": "/ is 15% full, over 1%\r\nwould send an alert now\r\n"
+  },
+  {
+   "run": "bash -x ./space.sh / 2>&1 | head -n 8",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lp\u001b[0m$ ",
+   "out": "+ limit=80\r\n+ [[ 1 -lt 1 ]]\r\n++ df --output=pcent /\r\n++ tail -n 1\r\n++ tr -dc 0-9\r\n+ used=15\r\n+ [[ 15 -gt 80 ]]\r\n+ echo '/ is 15% full, fine'\r\n"
+  },
+  {
+   "run": "for f in *.txt; do echo mv \"$f\" \"${f%.txt}.md\"; done",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lp\u001b[0m$ ",
+   "out": "mv report one.txt report one.md\r\nmv report-two.txt report-two.md\r\n"
+  },
+  {
+   "run": "for f in *.txt; do mv \"$f\" \"${f%.txt}.md\"; done; ls",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lp\u001b[0m$ ",
+   "out": "'report one.md'   report-two.md   \u001b[0m\u001b[01;32mspace.sh\u001b[0m\r\n"
+  }
+ ],
+ "names": [
+  {
+   "run": "grep hosts /etc/nsswitch.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[01;31m\u001b[Khosts\u001b[m\u001b[K:          files dns\r\n"
+  },
+  {
+   "run": "getent hosts web.lab; grep web.lab /etc/hosts",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "10.20.0.1       web.lab\r\n10.20.0.1\t\u001b[01;31m\u001b[Kweb.lab\u001b[m\u001b[K\r\n"
+  },
+  {
+   "run": "getent hosts intranet.lab || echo 'not found'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "not found\r\n"
+  },
+  {
+   "run": "echo '10.20.0.1 intranet.lab' | sudo tee -a /etc/hosts; curl -s http://intranet.lab/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "10.20.0.1 intranet.lab\r\r\nHello from web.lab\r\n"
+  },
+  {
+   "run": "sudo timeout 5 tcpdump -i eth0 -nn -c 6 -Z root -w /tmp/demo.pcap port 80 2>/dev/null & sleep 1.5; curl -s http://web.lab/ > /dev/null; wait",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "[1] 273\r\n[1]+  Done                       sudo timeout 5 tcpdump -i eth0 -nn -c 6 -Z root -w /tmp/demo.pcap port 80 2> /dev/null\r\n"
+  },
+  {
+   "run": "sudo tcpdump -nn -r /tmp/demo.pcap 2>/dev/null | cut -c1-90",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "06:28:36.660509 IP 10.20.0.10.53700 > 10.20.0.1.80: Flags [S], seq 718302356, win 64240, o\r\n06:28:36.660531 IP 10.20.0.1.80 > 10.20.0.10.53700: Flags [S.], seq 3415751295, ack 718302\r\n06:28:36.660542 IP 10.20.0.10.53700 > 10.20.0.1.80: Flags [.], ack 1, win 63, options [nop\r\n06:28:36.660585 IP 10.20.0.10.53700 > 10.20.0.1.80: Flags [P.], seq 1:72, ack 1, win 63, o\r\n06:28:36.660589 IP 10.20.0.1.80 > 10.20.0.10.53700: Flags [.], ack 72, win 64, options [no\r\n06:28:36.661380 IP 10.20.0.1.80 > 10.20.0.10.53700: Flags [P.], seq 1:186, ack 72, win 64,\r\n"
+  }
+ ],
+ "nat-iptables": [
+  {
+   "run": "outside curl -sm 1 http://10.20.0.10:7300/ || echo 'no answer'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "no answer\r\n"
+  },
+  {
+   "run": "sudo iptables -L INPUT -n -v --line-numbers",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Chain INPUT (policy ACCEPT 0 packets, 0 bytes)\r\nnum   pkts bytes target     prot opt in     out     source               destination         \r\n1        1    60 DROP       tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            multiport dports 7000:7999\r\n2        0     0 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:7300\r\n"
+  },
+  {
+   "run": "sudo iptables -D INPUT 2; sudo iptables -I INPUT -p tcp --dport 7300 -j ACCEPT; sudo iptables -S INPUT",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "-P INPUT ACCEPT\r\n-A INPUT -p tcp -m tcp --dport 7300 -j ACCEPT\r\n-A INPUT -p tcp -m multiport --dports 7000:7999 -j DROP\r\n"
+  },
+  {
+   "run": "outside curl -sm 1 http://10.20.0.10:7300/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Hello from web.lab\r\n"
+  },
+  {
+   "run": "sudo iptables -t nat -A PREROUTING -p tcp --dport 81 -j REDIRECT --to-ports 7300; outside curl -sm 1 http://10.20.0.10:81/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Hello from web.lab\r\n"
+  },
+  {
+   "run": "sudo nft list table ip nat",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "# Warning: table ip nat is managed by iptables-nft, do not touch!\r\ntable ip nat {\r\n\tchain PREROUTING {\r\n\t\ttype nat hook prerouting priority dstnat; policy accept;\r\n\t\ttcp dport 81 counter packets 1 bytes 60 redirect to :7300\r\n\t}\r\n}\r\n"
+  }
+ ],
+ "nft-basics": [
+  {
+   "run": "outside curl -sm 2 http://10.20.0.10:7300/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Hello from web.lab\r\n"
+  },
+  {
+   "run": "sudo nft list ruleset",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "sudo nft add table inet demo; sudo nft add chain inet demo input '{ type filter hook input priority 0; policy accept; }'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "sudo nft add rule inet demo input tcp dport 7300 counter drop",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "outside curl -sm 2 http://10.20.0.10:7300/ || echo 'no answer'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "no answer\r\n"
+  },
+  {
+   "run": "sudo nft list ruleset",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "table inet demo {\r\n\tchain input {\r\n\t\ttype filter hook input priority filter; policy accept;\r\n\t\ttcp dport 7300 counter packets 2 bytes 120 drop\r\n\t}\r\n}\r\n"
+  },
+  {
+   "run": "sudo nft -a list chain inet demo input | grep 7300; sudo nft delete rule inet demo input handle $(sudo nft -a list chain inet demo input | awk '/7300/{print $NF}')",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\t\ttcp dport \u001b[01;31m\u001b[K7300\u001b[m\u001b[K counter packets 2 bytes 120 drop # handle 2\r\n"
+  },
+  {
+   "run": "outside curl -sm 2 http://10.20.0.10:7300/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Hello from web.lab\r\n"
+  }
+ ],
+ "nft-stateful": [
+  {
+   "run": "sudo nft add rule inet demo input tcp dport 7300 accept",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "sudo nft chain inet demo input '{ policy drop; }'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "outside curl -sm 1 http://10.20.0.10:7300/; outside curl -sm 1 http://10.20.0.10:7400/ || echo '7400 blocked'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Hello from web.lab\r\n7400 blocked\r\n"
+  },
+  {
+   "run": "curl -sm 2 http://web.lab/ || echo 'no answer'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "no answer\r\n"
+  },
+  {
+   "run": "sudo nft insert rule inet demo input ct state established,related accept; curl -sm 2 http://web.lab/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Hello from web.lab\r\n"
+  },
+  {
+   "run": "curl -sm 1 http://127.0.0.1:7400/ || echo 'blocked too'; sudo nft insert rule inet demo input iif lo accept; curl -sm 1 http://127.0.0.1:7400/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "blocked too\r\nHello from web.lab\r\n"
+  },
+  {
+   "run": "sudo nft list ruleset",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "table inet demo {\r\n\tchain input {\r\n\t\ttype filter hook input priority filter; policy drop;\r\n\t\tiif \"lo\" accept\r\n\t\tct state established,related accept\r\n\t\ttcp dport 7300 accept\r\n\t}\r\n}\r\n"
+  }
+ ],
+ "packages": [
+  {
+   "run": "dpkg -S $(which ss)",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "iproute2: /usr/bin/ss\r\n"
+  },
+  {
+   "run": "dpkg -L iproute2 | grep bin/ | head -n 8",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "/usr/bin/ip\r\n/usr/bin/lnstat\r\n/usr/bin/netshaper\r\n/usr/bin/nstat\r\n/usr/bin/rdma\r\n/usr/bin/routel\r\n/usr/bin/ss\r\n/usr/sbin/arpd\r\n"
+  },
+  {
+   "run": "dpkg -I /opt/lab/hello-lab_1.0_all.deb | tail -n 8",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": " Package: hello-lab\r\n Version: 1.0\r\n Architecture: all\r\n Maintainer: Lab <lab@localhost>\r\n Section: misc\r\n Priority: optional\r\n Description: Prints a greeting\r\n  A tiny package for practising dpkg and apt without internet access.\r\n"
+  },
+  {
+   "run": "apt-get install -s /opt/lab/hello-lab_1.0_all.deb | tail -n 4",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "  hello-lab\r\n0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.\r\nInst hello-lab (1.0 local-deb [all])\r\nConf hello-lab (1.0 local-deb [all])\r\n"
+  },
+  {
+   "run": "sudo apt-get install -y /opt/lab/hello-lab_1.0_all.deb 2>&1 | tail -n 3; hello-lab",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Preparing to unpack /opt/lab/hello-lab_1.0_all.deb ...\r\r\nUnpacking hello-lab (1.0) ...\r\r\nSetting up hello-lab (1.0) ...\r\r\nHello from a package you installed.\r\n"
+  },
+  {
+   "run": "dpkg -l hello-lab | tail -n 1",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "ii  hello-lab      1.0          all          Prints a greeting\r\n"
+  },
+  {
+   "run": "sudo apt-get purge -y hello-lab 2>&1 | tail -n 1; which hello-lab || echo removed",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Removing hello-lab (1.0) ...\r\r\nremoved\r\n"
+  }
+ ],
+ "performance": [
+  {
+   "run": "uptime; nproc",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": " 06:30:01 up 22 min,  0 users,  load average: 3.27, 1.18, 0.46\r\n4\r\n"
+  },
+  {
+   "run": "free -h",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "               total        used        free      shared  buff/cache   available\r\nMem:            15Gi       1.2Gi        13Gi       105Mi       857Mi        14Gi\r\nSwap:             0B          0B          0B\r\n"
+  },
+  {
+   "run": "df -h -x tmpfs -x devtmpfs",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Filesystem      Size  Used Avail Use% Mounted on\r\n/dev/vda        252G  9.8G   60G  15% /etc/hosts\r\noverlay         252G  9.8G   60G  15% /\r\n"
+  },
+  {
+   "run": "top -b -n 1 | head -n 10",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "top - 06:30:02 up 22 min,  0 users,  load average: 3.41, 1.25, 0.48\r\nTasks:  29 total,   3 running,  26 sleeping,   0 stopped,   0 zombie\r\n%Cpu(s):  4.8 us,  0.0 sy, 73.8 ni, 21.4 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st \r\nMiB Mem :  16087.1 total,  14328.0 free,   1258.2 used,    857.4 buff/cache     \r\nMiB Swap:      0.0 total,      0.0 free,      0.0 used.  14829.0 avail Mem \r\n\r\n    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\r\n   1115 root      25   5    4948   3732   3460 R 100.0   0.0   0:04.37 pdfgen\r\n   1134 root      25   5    4948   3820   3548 R 100.0   0.0   0:02.74 resizer\r\n      1 root      20   0   23080  13796  10684 S   0.0   0.1   0:00.21 systemd\r\n"
+  },
+  {
+   "run": "ps -eo pid,user,rss,comm --sort=-rss | head -n 4",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "    PID USER       RSS COMMAND\r\n    923 root     126632 session-store\r\n   1136 root     97304 cachekeeper\r\n     55 root     21744 python3\r\n"
+  },
+  {
+   "run": "systemctl status $(pgrep resizer) | head -n 5",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[0;1;32m●\u001b[0m resizer.service - [systemd-run] /opt/perf/resizer\r\n     Loaded: loaded (/run/systemd/transient/resizer.service; transient)\r\n  Transient: yes\r\n     Active: \u001b[0;1;32mactive (running)\u001b[0m since Thu 2026-12-31 06:29:59 UTC; 3s ago\r\n Invocation: 85cb5227724a4dbe8014096f6ad4f7f2\r\n"
+  }
+ ],
+ "pipelines": [
+  {
+   "run": "cd ~/pp; head -n 4 web.log",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "10.4.2.9 GET /search 500\r\n10.4.2.9 GET /search 500\r\n10.4.1.7 GET /search 500\r\n10.4.1.7 GET /login 200\r\n"
+  },
+  {
+   "run": "grep '500$' web.log | head -n 4",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/pp\u001b[0m$ ",
+   "out": "10.4.2.9 GET /search 500\r\n10.4.2.9 GET /search 500\r\n10.4.1.7 GET /search 500\r\n10.4.1.7 GET /search 500\r\n"
+  },
+  {
+   "run": "grep '500$' web.log | cut -d' ' -f3 | head -n 4",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/pp\u001b[0m$ ",
+   "out": "/search\r\n/search\r\n/search\r\n/search\r\n"
+  },
+  {
+   "run": "grep '500$' web.log | cut -d' ' -f3 | sort | uniq -c",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/pp\u001b[0m$ ",
+   "out": "     18 /search\r\n"
+  },
+  {
+   "run": "cut -d' ' -f1 web.log | sort | uniq -c | sort -rn",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/pp\u001b[0m$ ",
+   "out": "     14 10.4.2.9\r\n     13 10.4.1.7\r\n      6 10.4.3.3\r\n"
+  },
+  {
+   "run": "echo 'Maintenance tonight at 22:00' | sudo tee /etc/motd.demo",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/pp\u001b[0m$ ",
+   "out": "Maintenance tonight at 22:00\r\r\n"
+  }
+ ],
+ "ports": [
+  {
+   "run": "sudo ss -tlnp",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process                           \r\nLISTEN 0      5          127.0.0.1:7100      0.0.0.0:*     users:((\"python3\",pid=139,fd=3)) \r\n"
+  },
+  {
+   "run": "curl -s 127.0.0.1:7100/status.json",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "{\"service\":\"web\",\"status\":\"ok\",\"port\":80}\r\n"
+  },
+  {
+   "run": "outside nc -zv -w 2 10.20.0.10 7100",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "nc: connect to 10.20.0.10 port 7100 (tcp) failed: Connection refused\r\n"
+  },
+  {
+   "run": "sudo nft add table inet t; sudo nft add chain inet t i '{ type filter hook input priority 0; }'; sudo nft add rule inet t i tcp dport 7200 drop",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "outside nc -zv -w 2 10.20.0.10 7200",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "nc: connect to 10.20.0.10 port 7200 (tcp) timed out: Operation now in progress\r\n"
+  },
+  {
+   "run": "curl -sv http://web.lab/status.json 2>&1 | head -n 16",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "* Host web.lab:80 was resolved.\r\n* IPv6: (none)\r\n* IPv4: 10.20.0.1\r\n*   Trying 10.20.0.1:80...\r\n* Established connection to web.lab (10.20.0.1 port 80) from 10.20.0.10 port 53680 \r\n* using HTTP/1.x\r\n> GET /status.json HTTP/1.1\r\r\n> Host: web.lab\r\r\n> User-Agent: curl/8.18.0\r\r\n> Accept: */*\r\r\n> \r\r\n* Request completely sent off\r\n* HTTP 1.0, assume close after body\r\n< HTTP/1.0 200 OK\r\r\n< Server: SimpleHTTP/0.6 Python/3.14.4\r\r\n< Date: Thu, 31 Dec 2026 06:28:33 GMT\r\r\n"
+  },
+  {
+   "run": "curl -s -o /dev/null -m 5 -w 'code %{http_code} in %{time_total}s\\n' http://web.lab/",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "code 200 in 0.002704s\r\n"
+  }
+ ],
+ "reading": [
+  {
+   "run": "cd ~/lg; wc -l app.log",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "300 app.log\r\n"
+  },
+  {
+   "run": "tail -n 5 app.log",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lg\u001b[0m$ ",
+   "out": "2026-03-08T02:04:56 ERROR request failed: no database\r\n2026-03-08T02:04:57 INFO request 297 ok\r\n2026-03-08T02:04:58 INFO request 298 ok\r\n2026-03-08T02:04:59 INFO request 299 ok\r\n2026-03-08T02:05:00 ERROR request failed: no database\r\n"
+  },
+  {
+   "run": "grep -n ERROR app.log | head -n 1",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lg\u001b[0m$ ",
+   "out": "171:2026-03-08T02:02:51 ERROR database connection lost\r\n"
+  },
+  {
+   "run": "sed -n '168,174p' app.log",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lg\u001b[0m$ ",
+   "out": "2026-03-08T02:02:48 INFO request 168 ok\r\n2026-03-08T02:02:49 INFO request 169 ok\r\n2026-03-08T02:02:50 INFO request 170 ok\r\n2026-03-08T02:02:51 ERROR database connection lost\r\n2026-03-08T02:02:52 ERROR request failed: no database\r\n2026-03-08T02:02:53 INFO request 173 ok\r\n2026-03-08T02:02:54 INFO request 174 ok\r\n"
+  },
+  {
+   "run": "diff -r staging live",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/lg\u001b[0m$ ",
+   "out": "diff -r staging/app.conf live/app.conf\r\n2c2\r\n< ttl = 300\r\n---\r\n> ttl = 30\r\n"
+  }
+ ],
+ "reading-perms": [
+  {
+   "run": "cat /srv/team/plans/2026/roadmap.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "cat: /srv/team/plans/2026/roadmap.txt: Permission denied\r\n"
+  },
+  {
+   "run": "namei -l /srv/team/plans/2026/roadmap.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "f: /srv/team/plans/2026/roadmap.txt\r\ndr-xr-xr-x root root /\r\ndrwxr-xr-x root root srv\r\ndrwxr-xr-x root root team\r\ndrwxr-x--- root root plans\r\n                      2026 - Permission denied\r\n"
+  },
+  {
+   "run": "sudo chmod o+x /srv/team/plans; cat /srv/team/plans/2026/roadmap.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "ship it\r\n"
+  },
+  {
+   "run": "~/tools/check-disk",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "bash: /home/student/tools/check-disk: Permission denied\r\n"
+  },
+  {
+   "run": "ls -l ~/tools/check-disk",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "-rw-r--r-- 1 student root 27 Dec 31 06:28 /home/student/tools/check-disk\r\n"
+  },
+  {
+   "run": "chmod u+x ~/tools/check-disk; ~/tools/check-disk",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "disk ok\r\n"
+  },
+  {
+   "run": "stat -c '%a %A %U:%G %n' ~/tools/check-disk",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "744 -rwxr--r-- student:root /home/student/tools/check-disk\r\n"
+  }
+ ],
+ "recon": [
+  {
+   "run": "curl 127.0.0.1:8090",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "curl: (7) Failed to connect to 127.0.0.1 port 8090 after 0 ms: Could not connect to server\r\n"
+  },
+  {
+   "run": "ss -ltn",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "State      Recv-Q      Send-Q           Local Address:Port           Peer Address:Port      \r\n"
+  },
+  {
+   "run": "systemctl --failed",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[4m \u001b[0m\u001b[4m \u001b[0m\u001b[4mUNIT        \u001b[0m\u001b[4m \u001b[0m\u001b[4mLOAD  \u001b[0m\u001b[4m \u001b[0m\u001b[4mACTIVE\u001b[0m\u001b[4m \u001b[0m\u001b[4mSUB   \u001b[0m\u001b[4m \u001b[0m\u001b[4mDESCRIPTION\u001b[0m\r\n\u001b[0;1;31m●\u001b[0m \u001b[0;1;31mwiki.service\u001b[0m loaded \u001b[0;1;31mfailed\u001b[0m \u001b[0;1;31mfailed\u001b[0m Team wiki\r\n\r\n\u001b[0;90mLegend: LOAD   → Reflects whether the unit definition was properly loaded.\u001b[0m\r\n\u001b[0;90m        ACTIVE → The high-level unit activation state, i.e. generalization of SUB.\u001b[0m\r\n\u001b[0;90m        SUB    → The low-level unit activation state, values depend on unit type.\u001b[0m\r\n\r\n1 loaded units listed.\r\n"
+  },
+  {
+   "run": "systemctl cat wiki",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[0;1;34m# /etc/systemd/system/wiki.service\u001b[0m\r\n\u001b[0;1;36m[Unit]\u001b[0m\r\n\u001b[0;1;32mDescription=\u001b[0mTeam wiki\r\n\r\n\u001b[0;1;36m[Service]\u001b[0m\r\n\u001b[0;1;32mUser=\u001b[0mwww-data\r\n\u001b[0;1;32mEnvironmentFile=\u001b[0m/etc/wiki/wiki.env\r\n\u001b[0;1;32mExecStart=\u001b[0m/usr/bin/python3 /opt/wiki/server.py\r\n\r\n\u001b[0;1;36m[Install]\u001b[0m\r\n\u001b[0;1;32mWantedBy=\u001b[0mmulti-user.target\r\n"
+  },
+  {
+   "run": "grep -r 8090 /etc/wiki 2>/dev/null",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[35m\u001b[K/etc/wiki/wiki.env\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[KWIKI_PORT=\u001b[01;31m\u001b[K8090\u001b[m\u001b[K\r\n"
+  },
+  {
+   "run": "sudo journalctl -u wiki -n 5",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Dec 31 06:28:35 lab systemd[1]: Started wiki.service - Team wiki.\r\nDec 31 06:28:35 lab python3[472]: wiki starting\r\nDec 31 06:28:35 lab python3[472]: FATAL cannot read /etc/wiki/pages.conf: Permission denied\r\nDec 31 06:28:35 lab systemd[1]: \u001b[0;1;39m\u001b[0;1;31m\u001b[0;1;39mwiki.service: Main process exited, code=exited, status=1/FAILURE\u001b[0m\r\nDec 31 06:28:35 lab systemd[1]: \u001b[0;1;33m\u001b[0;1;39m\u001b[0;1;33mwiki.service: Failed with result 'exit-code'.\u001b[0m\r\n"
+  },
+  {
+   "run": "ls -l /etc/wiki",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "total 8\r\n-rw------- 1 root root 26 Dec 31 06:28 pages.conf\r\n-rw-r--r-- 1 root root 15 Dec 31 06:28 wiki.env\r\n"
+  },
+  {
+   "run": "sudo chmod 644 /etc/wiki/pages.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "sudo systemctl enable --now wiki",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Created symlink '/etc/systemd/system/multi-user.target.wants/wiki.service' → '/etc/systemd/system/wiki.service'.\r\r\n"
+  },
+  {
+   "run": "sleep 1; curl 127.0.0.1:8090",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Welcome to the team wiki\r\n"
+  }
+ ],
+ "redirection": [
+  {
+   "run": "cd ~/rd; ./sync.sh",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "copied 120 files\r\ncould not read secret.key\r\nfinished\r\n"
+  },
+  {
+   "run": "./sync.sh > out.log",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/rd\u001b[0m$ ",
+   "out": "could not read secret.key\r\n"
+  },
+  {
+   "run": "./sync.sh > out.log 2> err.log; cat err.log",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/rd\u001b[0m$ ",
+   "out": "could not read secret.key\r\n"
+  },
+  {
+   "run": "./sync.sh >> all.log 2>&1; ./sync.sh >> all.log 2>&1; cat all.log",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/rd\u001b[0m$ ",
+   "out": "copied 120 files\r\ncould not read secret.key\r\nfinished\r\ncopied 120 files\r\ncould not read secret.key\r\nfinished\r\n"
+  },
+  {
+   "run": "sort fruit > fruit; wc -c fruit",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/rd\u001b[0m$ ",
+   "out": "0 fruit\r\n"
+  },
+  {
+   "run": "printf 'cherry\\napple\\nbanana\\n' > fruit; sort fruit > fruit.new && mv fruit.new fruit; cat fruit",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/rd\u001b[0m$ ",
+   "out": "apple\r\nbanana\r\ncherry\r\n"
+  }
+ ],
+ "robust": [
+  {
+   "run": "cd ~/rb; cat publish.sh",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "#!/bin/bash\r\nversion=1.4\r\ncp build/site.tar /tmp/upload/\r\necho \"published version $verson\"\r\n"
+  },
+  {
+   "run": "./publish.sh; echo \"exit code $?\"",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/rb\u001b[0m$ ",
+   "out": "cp: cannot stat 'build/site.tar': No such file or directory\r\npublished version \r\nexit code 0\r\n"
+  },
+  {
+   "run": "bash -euo pipefail publish.sh; echo \"exit code $?\"",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/rb\u001b[0m$ ",
+   "out": "cp: cannot stat 'build/site.tar': No such file or directory\r\nexit code 1\r\n"
+  },
+  {
+   "run": "shellcheck publish.sh",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/rb\u001b[0m$ ",
+   "out": "\r\n\u001b[1mIn publish.sh line 2:\u001b[0m\r\n\u001b[0mversion=1.4\u001b[0m\r\n\u001b[33m^-----^ SC2034 (warning): version appears unused. Verify use (or export if used externally).\u001b[0m\r\n\r\n\r\n\u001b[1mIn publish.sh line 4:\u001b[0m\r\n\u001b[0mecho \"published version $verson\"\u001b[0m\r\n\u001b[33m                        ^-----^ SC2154 (warning): verson is referenced but not assigned (did you mean 'version'?).\u001b[0m\r\n\r\nFor more information:\r\n  https://www.shellcheck.net/wiki/SC2034 -- version appears unused. Verify us...\r\n  https://www.shellcheck.net/wiki/SC2154 -- verson is referenced but not assi...\r\n"
+  },
+  {
+   "run": "cat better.sh",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/rb\u001b[0m$ ",
+   "out": "#!/bin/bash\r\nset -euo pipefail\r\ntmp=$(mktemp -d)\r\ntrap 'rm -rf \"$tmp\"; echo \"cleaned up\"' EXIT\r\necho \"working in a temporary folder\"\r\ncp build/site.tar \"$tmp\"/\r\necho \"published\"\r\n"
+  },
+  {
+   "run": "./better.sh; echo \"exit code $?\"",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/rb\u001b[0m$ ",
+   "out": "working in a temporary folder\r\ncp: cannot stat 'build/site.tar': No such file or directory\r\ncleaned up\r\nexit code 1\r\n"
+  }
+ ],
+ "sed-awk": [
+  {
+   "run": "cd ~/sa; cat sites/blog.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "name=blog\r\nport=80\r\nbackend=10.4.0.8:8080\r\n"
+  },
+  {
+   "run": "sed 's/80/81/' sites/blog.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/sa\u001b[0m$ ",
+   "out": "name=blog\r\nport=81\r\nbackend=10.4.0.8:8180\r\n"
+  },
+  {
+   "run": "sed 's/^port=80$/port=81/' sites/blog.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/sa\u001b[0m$ ",
+   "out": "name=blog\r\nport=81\r\nbackend=10.4.0.8:8080\r\n"
+  },
+  {
+   "run": "sed -i.bak 's/^port=80$/port=81/' sites/*.conf; grep port= sites/*.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/sa\u001b[0m$ ",
+   "out": "\u001b[35m\u001b[Ksites/blog.conf\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[01;31m\u001b[Kport=\u001b[m\u001b[K81\r\n\u001b[35m\u001b[Ksites/docs.conf\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[01;31m\u001b[Kport=\u001b[m\u001b[K81\r\n\u001b[35m\u001b[Ksites/shop.conf\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[01;31m\u001b[Kport=\u001b[m\u001b[K81\r\n"
+  },
+  {
+   "run": "awk '{n += $2} END {print n}' hours.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/sa\u001b[0m$ ",
+   "out": "555\r\n"
+  },
+  {
+   "run": "awk '$2 >= 100' hours.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/sa\u001b[0m$ ",
+   "out": "ana 120\r\nraj 300\r\n"
+  },
+  {
+   "run": "find \"my notes\" -name '*.txt' -exec wc -c {} +",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/sa\u001b[0m$ ",
+   "out": "2 my notes/monday plan.txt\r\n2 my notes/ideas.txt\r\n4 total\r\n"
+  }
+ ],
+ "seeing": [
+  {
+   "run": "pstree -p | head -n 12",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "systemd(1)-+-dbus-daemon(52)\r\n           |-python3(53)\r\n           |-run.sh(283)---sleep(285)\r\n           `-systemd-journal(16)\r\n"
+  },
+  {
+   "run": "pgrep -a imagebot || pgrep -af imagebot",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "283 /bin/bash /opt/imagebot/run.sh\r\n"
+  },
+  {
+   "run": "ps -o pid,ppid,user,etime,cmd -p $(pgrep -f imagebot)",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "    PID    PPID USER         ELAPSED CMD\r\n    283       1 root           00:01 /bin/bash /opt/imagebot/run.sh\r\n"
+  },
+  {
+   "run": "systemctl status $(pgrep -f imagebot) | head -n 3",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[0;1;32m●\u001b[0m imagebot.service - [systemd-run] /opt/imagebot/run.sh\r\n     Loaded: loaded (/run/systemd/transient/imagebot.service; transient)\r\n  Transient: yes\r\n"
+  },
+  {
+   "run": "sudo ls -l /proc/$(pgrep -f imagebot)/cwd /proc/$(pgrep -f imagebot)/fd",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "lrwxrwxrwx 1 root root 0 Dec 31 06:28 /proc/283/cwd -> /opt/imagebot\r\n\r\n/proc/283/fd:\r\ntotal 0\r\nlr-x------  1 root root 64 Dec 31 06:28 0 -> /dev/null\r\nlrwx------+ 1 root root 64 Dec 31 06:28 1 -> 'socket:[153190]'\r\nlrwx------+ 1 root root 64 Dec 31 06:28 2 -> 'socket:[153190]'\r\nlr-x------  1 root root 64 Dec 31 06:28 255 -> /opt/imagebot/run.sh\r\nl-wx------  1 root root 64 Dec 31 06:28 3 -> /opt/imagebot/queue.log\r\n"
+  },
+  {
+   "run": "sudo cat /proc/$(pgrep -f imagebot)/environ | tr '\\0' '\\n' | grep MODE",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[01;31m\u001b[KMODE\u001b[m\u001b[K=batch\r\n"
+  }
+ ],
+ "signals": [
+  {
+   "run": "pgrep -a 'mailq|indexer'; ls /tmp/*.lock",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "356 /bin/bash /usr/local/bin/old-indexer\r\n357 /bin/bash /usr/local/bin/mailq-worker\r\n/tmp/indexer.lock  /tmp/mailq.lock\r\n"
+  },
+  {
+   "run": "pkill mailq-worker; sleep 1; ls /tmp/*.lock",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "/tmp/indexer.lock\r\n"
+  },
+  {
+   "run": "pkill old-indexer; sleep 1; pgrep -a old-indexer",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "356 /bin/bash /usr/local/bin/old-indexer\r\n"
+  },
+  {
+   "run": "pkill -9 old-indexer; sleep 1; pgrep -a old-indexer || echo gone",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "gone\r\n"
+  },
+  {
+   "run": "ls /tmp/*.lock",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "/tmp/indexer.lock\r\n"
+  }
+ ],
+ "space": [
+  {
+   "run": "df -h -x tmpfs -x devtmpfs",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Filesystem      Size  Used Avail Use% Mounted on\r\n/dev/vda        252G  9.8G   60G  15% /etc/hosts\r\noverlay         252G  9.8G   60G  15% /\r\n"
+  },
+  {
+   "run": "df -i /",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Filesystem       Inodes  IUsed    IFree IUse% Mounted on\r\noverlay        16777216 225856 16551360    2% /\r\n"
+  },
+  {
+   "run": "du -h --max-depth=1 /srv/usage | sort -h",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "1.1M\t/srv/usage/app\r\n3.1M\t/srv/usage/uploads\r\n15M\t/srv/usage/logs\r\n19M\t/srv/usage\r\n"
+  },
+  {
+   "run": "du -h --max-depth=1 /srv/usage/logs | sort -h",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "15M\t/srv/usage/logs\r\n15M\t/srv/usage/logs/archive\r\n"
+  },
+  {
+   "run": "find /srv/usage/logs -type f -size +5M -exec ls -lh {} +",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "-rw-r--r-- 1 root root 14M Dec 31 06:28 /srv/usage/logs/archive/2024/debug.log\r\n"
+  }
+ ],
+ "special-perms": [
+  {
+   "run": "ls -l /usr/bin/passwd",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "-rwsr-xr-x 1 root root 93064 Dec 16 18:33 \u001b[0m\u001b[37;41m/usr/bin/passwd\u001b[0m\r\n"
+  },
+  {
+   "run": "umask; touch open.txt; ls -l open.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "0022\r\n-rw-r--r-- 1 student student 0 Dec 31 06:28 open.txt\r\n"
+  },
+  {
+   "run": "umask 077; touch closed.txt; ls -l closed.txt; umask 022",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "-rw------- 1 student student 0 Dec 31 06:28 closed.txt\r\n"
+  },
+  {
+   "run": "sudo -u nadia cat /srv/budget.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "cat: /srv/budget.txt: Permission denied\r\n"
+  },
+  {
+   "run": "sudo setfacl -m u:nadia:r /srv/budget.txt; sudo -u nadia cat /srv/budget.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Q3 budget\r\n"
+  },
+  {
+   "run": "ls -l /srv/budget.txt; getfacl -p /srv/budget.txt",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "-rw-r-----+ 1 root root 10 Dec 31 06:28 /srv/budget.txt\r\n# file: /srv/budget.txt\r\n# owner: root\r\n# group: root\r\nuser::rw-\r\nuser:nadia:r--\r\ngroup::r--\r\nmask::r--\r\nother::---\r\n\r\n"
+  }
+ ],
+ "ssh": [
+  {
+   "run": "ssh-keygen -q -t ed25519 -f ~/.ssh/demo_key -N ''; ls -l ~/.ssh",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "total 8\r\n-rw------- 1 student student 399 Dec 31 06:28 demo_key\r\n-rw-r--r-- 1 student student  93 Dec 31 06:28 demo_key.pub\r\n"
+  },
+  {
+   "run": "ssh -i ~/.ssh/demo_key -o BatchMode=yes -o StrictHostKeyChecking=accept-new 127.0.0.1 hostname",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Warning: Permanently added '127.0.0.1' (ED25519) to the list of known hosts.\r\r\nstudent@127.0.0.1: Permission denied (publickey,password).\r\r\n"
+  },
+  {
+   "run": "cat ~/.ssh/demo_key.pub >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "printf 'Host practice\\n  HostName 127.0.0.1\\n  User student\\n  IdentityFile ~/.ssh/demo_key\\n' > ~/.ssh/config; ssh practice 'echo logged in as $(whoami)'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "logged in as student\r\n"
+  },
+  {
+   "run": "sudo sshd -T | grep -Ei '^(passwordauthentication|permitrootlogin)'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[01;31m\u001b[Kpermitrootlogin\u001b[m\u001b[K prohibit-password\r\n\u001b[01;31m\u001b[Kpasswordauthentication\u001b[m\u001b[K yes\r\n"
+  },
+  {
+   "run": "sudo journalctl -u ssh -n 20 | grep -E 'Accepted|Failed' | tail -n 3",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Dec 31 06:28:41 lab sshd-session[651]: Accepted publickey for student from 127.0.0.1 port 39916 ssh2: ED25519 SHA256:6m1fHodVZvXlzwF2JEiVN8BYH5bSAj+aFKkswV10a/k\r\n"
+  }
+ ],
+ "systemd": [
+  {
+   "run": "cat /usr/local/bin/greeter",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "#!/bin/bash\r\necho \"greeter started as $(whoami)\"\r\nwhile :; do sleep 2; done\r\n"
+  },
+  {
+   "run": "printf '[Service]\\nUser=nobody\\nExecStart=/usr/local/bin/greeter\\nRestart=always\\n\\n[Install]\\nWantedBy=multi-user.target\\n' | sudo tee /etc/systemd/system/greeter.service",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "[Service]\r\r\nUser=nobody\r\r\nExecStart=/usr/local/bin/greeter\r\r\nRestart=always\r\r\n\r\r\n[Install]\r\r\nWantedBy=multi-user.target\r\r\n"
+  },
+  {
+   "run": "sudo systemctl daemon-reload; sudo systemctl enable --now greeter",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Created symlink '/etc/systemd/system/multi-user.target.wants/greeter.service' → '/etc/systemd/system/greeter.service'.\r\r\n"
+  },
+  {
+   "run": "sleep 0.5; systemctl status greeter",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[0;1;32m●\u001b[0m greeter.service\r\n     Loaded: loaded (/etc/systemd/system/greeter.service; \u001b[0;1;32menabled\u001b[0m; preset: \u001b[0;1;32menabled\u001b[0m)\r\n     Active: \u001b[0;1;32mactive (running)\u001b[0m since Thu 2026-12-31 06:28:29 UTC; 706ms ago\r\n Invocation: 82963aa80e5041d5823169a2dd0e6309\r\n   Main PID: 275 (greeter)\r\n        CPU: 11ms\r\n     CGroup: /system.slice/greeter.service\r\n             ├─\u001b[0;90m275 /bin/bash /usr/local/bin/greeter\u001b[0m\r\n             └─\u001b[0;90m278 sleep 2\u001b[0m\r\n\r\nDec 31 06:28:29 lab systemd[1]: Started greeter.service.\r\nDec 31 06:28:29 lab greeter[275]: greeter started as nobody\r\n"
+  },
+  {
+   "run": "sudo systemctl kill -s KILL greeter; sleep 1; systemctl is-active greeter; systemctl show -P NRestarts greeter",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "active\r\n1\r\n"
+  },
+  {
+   "run": "systemctl list-timers --all | head -n 5",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "\u001b[4mNEXT                       \u001b[0m\u001b[4m \u001b[0m\u001b[4m  LEFT\u001b[0m\u001b[4m \u001b[0m\u001b[4mLAST\u001b[0m\u001b[4m \u001b[0m\u001b[4mPASSED\u001b[0m\u001b[4m \u001b[0m\u001b[4mUNIT                        \u001b[0m\u001b[4m \u001b[0m\u001b[4mACTIVATES                     \u001b[0m\r\nThu 2026-12-31 06:43:25 UTC  14min -         - systemd-tmpfiles-clean.timer systemd-tmpfiles-clean.service\r\nThu 2026-12-31 07:15:36 UTC  47min -         - motd-news.timer              motd-news.service\r\nFri 2027-01-01 00:09:04 UTC    17h -         - logrotate.timer              logrotate.service\r\nSun 2027-01-03 03:10:04 UTC 2 days -         - e2scrub_all.timer            e2scrub_all.service\r\n"
+  }
+ ],
+ "talking": [
+  {
+   "run": "uname -r",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "6.18.44-fc-v5796\r\n"
+  },
+  {
+   "run": "cat /proc/loadavg",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "0.76 0.31 0.14 4/325 76\r\n"
+  },
+  {
+   "run": "weather",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "weather: something went wrong\r\n"
+  },
+  {
+   "run": "strace -f -e trace=openat weather 2>&1 | grep ENOENT | tail -n 1",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "openat(AT_FDCWD, \"/etc/weather/city.conf\", O_RDONLY) = -1 ENOENT (No such file or directory)\r\n"
+  },
+  {
+   "run": "sudo mkdir /etc/weather; echo Milwaukee | sudo tee /etc/weather/city.conf; weather",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Milwaukee\r\r\nSunny in Milwaukee\r\n"
+  },
+  {
+   "run": "strace -c ls / 2>&1 >/dev/null | head -n 8",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "% time     seconds  usecs/call     calls    errors syscall\r\n------ ----------- ----------- --------- --------- ------------------\r\n 41.81    0.000365         182         2           getdents64\r\n 19.70    0.000172         172         1           execve\r\n  9.74    0.000085           2        32           mmap\r\n  4.93    0.000043           2        16           read\r\n  4.93    0.000043           3        12         1 openat\r\n  3.78    0.000033           3         9           mprotect\r\n"
+  }
+ ],
+ "tuning": [
+  {
+   "run": "sysctl net.ipv4.ip_default_ttl",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "net.ipv4.ip_default_ttl = 64\r\n"
+  },
+  {
+   "run": "cat /proc/sys/net/ipv4/ip_default_ttl",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "64\r\n"
+  },
+  {
+   "run": "sudo sysctl -w net.ipv4.ip_default_ttl=100",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "net.ipv4.ip_default_ttl = 100\r\n"
+  },
+  {
+   "run": "ping -c 1 127.0.0.1 | grep ttl",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "64 bytes from 127.0.0.1: icmp_seq=1 \u001b[01;31m\u001b[Kttl\u001b[m\u001b[K=100 time=0.346 ms\r\n"
+  },
+  {
+   "run": "echo 'net.ipv4.ip_default_ttl = 100' | sudo tee /etc/sysctl.d/80-demo.conf; sudo sysctl -p /etc/sysctl.d/80-demo.conf",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "net.ipv4.ip_default_ttl = 100\r\r\nnet.ipv4.ip_default_ttl = 100\r\n"
+  },
+  {
+   "run": "grep 'open files' /proc/$$/limits",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Max \u001b[01;31m\u001b[Kopen files\u001b[m\u001b[K            20000                20000                files     \r\n"
+  }
+ ],
+ "users-groups": [
+  {
+   "run": "getent passwd dana; id dana",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "dana:x:1001:1001::/home/dana:/bin/bash\r\nuid=1001(dana) gid=1001(dana) groups=1001(dana)\r\n"
+  },
+  {
+   "run": "sudo groupadd design",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": ""
+  },
+  {
+   "run": "sudo usermod -aG design dana; sudo usermod -aG design omar; getent group design",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "design:x:1003:dana,omar\r\n"
+  },
+  {
+   "run": "sudo chown root:design /srv/design; sudo chmod 2770 /srv/design; ls -ld /srv/design",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "drwxrws--- 2 root design 4096 Dec 31 06:28 \u001b[0m\u001b[01;34m/srv/design\u001b[0m\r\n"
+  },
+  {
+   "run": "sudo -u dana touch /srv/design/logo.svg; sudo ls -l /srv/design",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "total 0\r\n-rw-rw-r-- 1 dana design 0 Dec 31 06:28 logo.svg\r\n"
+  },
+  {
+   "run": "ls /srv/design",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "ls: cannot open directory '/srv/design': Permission denied\r\n"
+  },
+  {
+   "run": "getent group sudo",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "sudo:x:27:student\r\n"
+  }
+ ],
+ "variables": [
+  {
+   "run": "file='sales report.txt'; echo \"Working on $file\"",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "Working on sales report.txt\r\n"
+  },
+  {
+   "run": "mkdir -p ~/q && cd ~/q; touch $file; ls -1; echo ---; rm -f *; touch \"$file\"; ls -1",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "report.txt\r\nsales\r\n---\r\n'sales report.txt'\r\n"
+  },
+  {
+   "run": "echo \"This is $(hostname), and today is $(date +%A)\"",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/q\u001b[0m$ ",
+   "out": "This is lab, and today is Thursday\r\n"
+  },
+  {
+   "run": "grep -q student /etc/passwd; echo $?",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/q\u001b[0m$ ",
+   "out": "0\r\n"
+  },
+  {
+   "run": "grep -q zorro /etc/passwd && echo 'has an account' || echo 'no account'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/q\u001b[0m$ ",
+   "out": "no account\r\n"
+  },
+  {
+   "run": "A=1; export B=2; bash -c 'echo \"A is [$A], B is [$B]\"'",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/q\u001b[0m$ ",
+   "out": "A is [], B is [2]\r\n"
+  },
+  {
+   "run": "TZ=America/Chicago date; date",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/q\u001b[0m$ ",
+   "out": "Thu Dec 31 00:28:34 CST 2026\r\nThu Dec 31 06:28:34 UTC 2026\r\n"
+  }
+ ],
+ "where-am-i": [
+  {
+   "run": "whoami; hostname",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "student\r\nlab\r\n"
+  },
+  {
+   "run": "id",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "uid=1000(student) gid=1000(student) groups=1000(student),4(adm),27(sudo),999(systemd-journal)\r\n"
+  },
+  {
+   "run": "uname -r",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "6.18.44-fc-v5796\r\n"
+  },
+  {
+   "run": "pwd; cd tour; pwd; ls",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~\u001b[0m$ ",
+   "out": "/home/student\r\n/home/student/tour\r\n\u001b[0m\u001b[01;34mlogs\u001b[0m  readme.txt\r\n"
+  },
+  {
+   "run": "ls -la",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/tour\u001b[0m$ ",
+   "out": "total 20\r\ndrwxr-xr-x 3 student root    4096 Dec 31 06:28 \u001b[0m\u001b[01;34m.\u001b[0m\r\ndrwxr-x--- 1 student student 4096 Dec 31 06:28 \u001b[01;34m..\u001b[0m\r\n-rw-r--r-- 1 student root      14 Dec 31 04:28 .settings\r\ndrwxr-xr-x 2 student root    4096 Dec 31 06:28 \u001b[01;34mlogs\u001b[0m\r\n-rw-r--r-- 1 student root       8 Dec 28 06:28 readme.txt\r\n"
+  },
+  {
+   "run": "ls -lat",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/tour\u001b[0m$ ",
+   "out": "total 20\r\ndrwxr-xr-x 3 student root    4096 Dec 31 06:28 \u001b[0m\u001b[01;34m.\u001b[0m\r\ndrwxr-xr-x 2 student root    4096 Dec 31 06:28 \u001b[01;34mlogs\u001b[0m\r\ndrwxr-x--- 1 student student 4096 Dec 31 06:28 \u001b[01;34m..\u001b[0m\r\n-rw-r--r-- 1 student root      14 Dec 31 04:28 .settings\r\n-rw-r--r-- 1 student root       8 Dec 28 06:28 readme.txt\r\n"
+  },
+  {
+   "run": "cat .settings",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/tour\u001b[0m$ ",
+   "out": "TOKEN=example\r\n"
+  },
+  {
+   "run": "ls /root; sudo ls -a /root",
+   "prompt": "\u001b[1;34mstudent@lab\u001b[0m:\u001b[36m~/tour\u001b[0m$ ",
+   "out": "ls: cannot open directory '/root': Permission denied\r\n.  ..  .bashrc\t.profile  .ssh\r\n"
+  }
+ ]
+}

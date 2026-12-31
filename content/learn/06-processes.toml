@@ -1,0 +1,262 @@
+[seeing]
+title = "What is running here?"
+commands = [
+  { use = "ps aux", does = "lists every process" },
+  { use = "ps -p PID", does = "shows one process" },
+  { use = "ps -o pid,user,cmd -p PID", does = "picks the columns" },
+  { use = "pgrep -a NAME", does = "finds processes by name, and shows the number" },
+  { use = "pgrep -f TEXT", does = "searches the whole command line" },
+  { use = "pstree -p", does = "shows who started whom" },
+  { use = "cat /proc/$$/status", does = "shows what the kernel knows about a process. `$$` is your own shell" },
+]
+objectives = [
+  { text = "Explain where every process comes from", by = ["pid-one"] },
+  { text = "Find a process by its name", by = ["pgrep-find"] },
+  { text = "Read what the kernel knows about a process", by = ["proc-files"] },
+]
+text = '''
+A program is a file on disk. A **process** is that program running, with its own memory, open files, user and number.
+
+## The family tree
+
+Every process is started by another one, its **parent**. Follow the parents upwards and you always reach **PID 1**, the first process, which the kernel starts itself. On most systems that is systemd. If a parent ends first, PID 1 or another caretaker adopts its children.
+
+This helps when something strange is running: the parent usually tells you who started it. A script from cron, a shell somebody left open, a web server.
+
+## Reading ps
+
+`ps aux` shows everything. The columns to look at:
+
+- **USER**, who it runs as
+- **PID**, its number
+- **%CPU** and **%MEM**. The CPU figure is an average since the process started, so for right now, use `top`.
+- **RSS**, the memory it holds, in kB
+- **STAT**, its state: `R` is running, `S` is waiting for something to do, `D` is stuck waiting for a disk or network storage, `Z` is a **zombie**
+- **COMMAND**
+
+A zombie is finished and uses nothing but a line in the table. Its parent hasn't collected the result yet. You can't kill it, because it's already dead. Look at the parent instead.
+
+## /proc
+
+Everything `ps` shows comes from `/proc`, where each process has a folder. It answers questions that `ps` can't:
+
+- `/proc/PID/cwd` links to its current folder, and `/proc/PID/exe` to its program
+- `/proc/PID/environ` holds the environment it was started with
+- `/proc/PID/fd` lists every file and connection it has open
+'''
+setup = '''systemctl stop imagebot 2>/dev/null; rm -rf /opt/imagebot; mkdir -p /opt/imagebot; printf '#!/bin/bash\ncd /opt/imagebot\nexec 3>/opt/imagebot/queue.log\nsleep 3600 &\nwait\n' > /opt/imagebot/run.sh; chmod 755 /opt/imagebot/run.sh; systemd-run -q --unit=imagebot --setenv=MODE=batch /opt/imagebot/run.sh; sleep 0.4'''
+cleanup = "systemctl stop imagebot; rm -rf /opt/imagebot"
+demo = [
+  { say = "See the processes as a tree, with their numbers.", run = "pstree -p | head -n 12", note = "PID 1 is systemd, and everything else hangs below it." },
+  { say = "Something called `imagebot` is running and nobody knows what it is. Find it. `-a` shows the full command.", run = "pgrep -a imagebot || pgrep -af imagebot", note = "`pgrep` compares only the short name. With `-f` it searches the whole command line, and that finds it." },
+  { say = "Show it with its user, its parent and how long it has been running.", run = "ps -o pid,ppid,user,etime,cmd -p $(pgrep -f imagebot)", note = "The parent is 1, so systemd started it: it's a service." },
+  { say = "Which service exactly? systemd can tell you from the PID.", run = "systemctl status $(pgrep -f imagebot) | head -n 3" },
+  { say = "Now ask the kernel. Which folder does it work in, and which files does it have open?", run = "sudo ls -l /proc/$(pgrep -f imagebot)/cwd /proc/$(pgrep -f imagebot)/fd", note = "It has `queue.log` open for writing. Now you know where to look for its output." },
+  { say = "The environment it was started with is there too.", run = "sudo cat /proc/$(pgrep -f imagebot)/environ | tr '\\0' '\\n' | grep MODE", note = "This shows what the process really got, which isn't always what the settings file says." },
+]
+quiz = [
+  { ask = "A process shows state `Z`. What should you do?", right = "Look at its parent, because the process itself is already finished", wrong = ["Use `kill -9` on it", "Free memory, because zombies use a lot of it"], why = "A zombie is only an entry that its parent hasn't collected. It goes away when the parent does its job or ends." },
+]
+
+[signals]
+title = "Stopping things properly"
+commands = [
+  { use = "kill PID", does = "asks a process to stop" },
+  { use = "pkill NAME", does = "does the same, by name" },
+  { use = "pkill -9 NAME", does = "removes a process at once, with no clean-up" },
+  { use = "kill -9 PID", does = "does the same, by number" },
+]
+objectives = [
+  { text = "Stop a process and let it clean up", by = ["kill-term"] },
+  { text = "Force one that refuses, and know what that costs", by = ["kill-nine"] },
+]
+text = '''
+`kill` is badly named. It sends a **signal**, a short message to a process, and only some signals end it.
+
+## The ones you will use
+
+- `TERM` (15) says please stop. The program can finish its work, save, and remove its lock files. `kill PID` sends this one.
+- `KILL` (9) isn't really a message. The kernel just removes the process, which gets no chance to do anything.
+- `INT` (2) is what Ctrl+C sends
+- `HUP` (1) once meant the terminal was closed. Many services now take it as "read your settings again".
+- `STOP` and `CONT` pause a process and let it go on
+
+A program can choose to handle or ignore any of these except `KILL` and `STOP`.
+
+## The right order
+
+1. Is it a service? Then use `systemctl stop NAME`. If you kill it, systemd may simply start it again.
+2. Send `TERM` and wait a few seconds.
+3. Still there? See what it's doing before you force it. Maybe it's writing the last data to disk.
+4. Only then use `kill -9`.
+
+Going straight to `-9` can leave half-written files, stale locks, or a database that needs repair when it next starts.
+
+## When even -9 doesn't work
+
+A process in state `D` is waiting inside the kernel, usually for a disk or a network share that no longer answers. Signals wait until that is over. Fix the storage, not the process.
+
+## By name
+
+`pkill NAME` finds and signals in one step. Run `pgrep -a NAME` first to see exactly what it would hit.
+'''
+setup = '''pkill -9 -f 'mailq-worker|old-indexer' 2>/dev/null; rm -f /tmp/mailq.lock /tmp/indexer.lock
+cat > /usr/local/bin/mailq-worker <<'S'
+#!/bin/bash
+touch /tmp/mailq.lock
+trap 'echo "saving queue, removing lock"; rm -f /tmp/mailq.lock; exit 0' TERM
+while :; do sleep 0.2; done
+S
+cat > /usr/local/bin/old-indexer <<'S'
+#!/bin/bash
+touch /tmp/indexer.lock
+trap '' TERM
+while :; do sleep 0.2; done
+S
+chmod 755 /usr/local/bin/mailq-worker /usr/local/bin/old-indexer
+for n in mailq-worker old-indexer; do runuser -u student -- setsid $n >/dev/null 2>&1 & done; sleep 0.4'''
+cleanup = "pkill -9 -f 'mailq-worker|old-indexer'; rm -f /tmp/mailq.lock /tmp/indexer.lock /usr/local/bin/mailq-worker /usr/local/bin/old-indexer"
+demo = [
+  { say = "Two workers are running, and each has made a lock file.", run = "pgrep -a 'mailq|indexer'; ls /tmp/*.lock" },
+  { say = "Stop the first one politely. `pkill` sends `TERM` unless you say otherwise.", run = "pkill mailq-worker; sleep 1; ls /tmp/*.lock", note = "It is gone, and it removed its own lock file on the way out." },
+  { say = "Try the same with the other one.", run = "pkill old-indexer; sleep 1; pgrep -a old-indexer", note = "Still running. This program ignores `TERM`." },
+  { say = "Now there is a reason to force it.", run = "pkill -9 old-indexer; sleep 1; pgrep -a old-indexer || echo gone" },
+  { say = "But look at what it left behind.", run = "ls /tmp/*.lock", note = "The lock is still there, because `KILL` leaves no time to clean up. The next start may refuse to run until you delete it." },
+]
+quiz = [
+  { ask = "You `kill` a web server process and it is back two seconds later. Why?", right = "systemd restarts it, so stop the service with `systemctl stop`", wrong = ["It ignored the signal", "It has become a zombie"], why = "A new PID means that it did stop, and something started it again. Talk to whoever manages it." },
+]
+
+[jobs]
+title = "Background work and open files"
+commands = [
+  { use = "COMMAND &", does = "runs something in the background" },
+  { use = "jobs", does = "lists your background jobs" },
+  { use = "fg %1", does = "brings job 1 to the front. `bg %1` lets it continue in the background" },
+  { use = "kill %1", does = "stops job 1" },
+  { use = "nice -n 15 COMMAND", does = "runs something with a lower priority" },
+  { use = "nohup COMMAND &", does = "keeps it running after you log out" },
+  { use = "sudo lsof +L1", does = "lists deleted files that a process still has open" },
+  { use = "sudo lsof FILE", does = "shows who has a file open" },
+]
+objectives = [
+  { text = "Run work in the background and keep track of it", by = ["background-job"] },
+  { text = "Make heavy work give way to important work", by = ["nice-run"] },
+  { text = "Find the process that keeps a deleted file alive", by = ["lsof-deleted"] },
+]
+text = '''
+A command normally holds your terminal until it is done. Put `&` at the end and it runs in the background.
+
+## Moving jobs around
+
+- `Ctrl+Z` pauses what is running
+- `bg` lets it continue in the background, and `fg` brings it back
+- `jobs` lists them, and `kill %1` stops job 1
+
+## What if the connection drops?
+
+Background jobs still belong to your terminal, so they can end with your SSH session. For something long you have three choices:
+
+- `nohup COMMAND &` for something quick to set up
+- `tmux`, a terminal that keeps running on the server while you come and go. It is the best habit for a long upgrade.
+- `systemd-run --unit=NAME COMMAND`, which turns it into a service with a log
+
+## Priorities
+
+**Niceness** goes from -20 to 19. A nicer process gets less CPU when others want it too. When nobody else does, it still runs at full speed. Use `nice -n 15` for compression and reports. For heavy disk work there's `ionice`, though not every disk scheduler takes notice of it.
+
+## Open files
+
+A running process keeps its files open, and an open file isn't really deleted until it's closed. This explains a puzzle every admin meets: the disk is full, you delete a huge log, and nothing changes. The process still holds it, so the space is still in use.
+
+`lsof` lists open files:
+
+- `sudo lsof /path/file` shows who has this file open
+- `sudo lsof -p PID` shows everything one process has open
+- `sudo lsof +L1` shows files that are deleted but still open
+
+Restart the process, or tell it to reopen its log, and the space comes back.
+'''
+setup = '''pkill -9 -f trace-writer 2>/dev/null; rm -rf /var/tmp/trace; mkdir -p /var/tmp/trace
+cat > /usr/local/bin/trace-writer <<'S'
+#!/bin/bash
+exec 3>/var/tmp/trace/trace.log
+head -c 20M /dev/zero >&3
+while :; do sleep 1; done
+S
+chmod 755 /usr/local/bin/trace-writer; setsid /usr/local/bin/trace-writer >/dev/null 2>&1 & sleep 0.6'''
+cleanup = "pkill -9 -f trace-writer; rm -rf /var/tmp/trace /usr/local/bin/trace-writer; pkill -u student -x sleep"
+demo = [
+  { say = "Start something long in the background with `&`.", run = "sleep 600 &", note = "You get the prompt straight back, with the job number and the PID." },
+  { say = "Start another one, this time as nice as possible.", run = "nice -n 19 sleep 700 &" },
+  { say = "List your jobs, and check the priority in the `NI` column.", run = "jobs; ps -o pid,ni,cmd -C sleep" },
+  { say = "Stop both by job number.", run = "kill %1 %2; sleep 0.5; jobs" },
+  { say = "Now the disk puzzle. A log takes 20 MB, so someone deletes it.", run = "ls -lh /var/tmp/trace; sudo rm /var/tmp/trace/trace.log; ls /var/tmp/trace", note = "The folder is empty. But is the space free?" },
+  { say = "Ask for files that are deleted and still open.", run = "sudo lsof +L1 2>/dev/null | grep trace", note = "Still 20 MB, held by `trace-writer`, and marked as deleted." },
+  { say = "Stop the process that holds it, and look again.", run = "sudo pkill trace-writer; sleep 1.5; sudo lsof +L1 2>/dev/null | grep trace || echo 'space is free again'" },
+]
+quiz = [
+  { ask = "You start a two-hour database upgrade over SSH. What is the safest way?", right = "Run it inside `tmux`", wrong = ["Put `&` at the end", "Run it with `nice -n 19`"], why = "If your connection drops, `tmux` keeps the session running and you can attach to it again." },
+]
+
+[performance]
+title = "Why is this server slow?"
+commands = [
+  { use = "uptime", does = "shows the load. Compare it with `nproc`" },
+  { use = "nproc", does = "prints the number of CPUs" },
+  { use = "free -h", does = "shows memory. Look at `available`" },
+  { use = "top", does = "shows who is busy. `P` sorts by CPU, `M` by memory, `q` leaves" },
+  { use = "top -b -n 1", does = "prints one snapshot" },
+  { use = "ps aux --sort=-rss | head", does = "lists the biggest users of memory" },
+  { use = "systemctl status PID", does = "says which service a process belongs to" },
+]
+objectives = [
+  { text = "Tell which process is using the CPU", by = ["cpu-hog"] },
+  { text = "Tell which process is using the memory", by = ["mem-hog"] },
+]
+text = '''
+"The server is slow" always means one of a few things: it is short of **CPU**, short of **memory**, waiting for a **disk**, or waiting for something on the **network**. Find out which before you touch anything.
+
+## The first minute
+
+1. `uptime` shows the load average
+2. `free -h` shows memory
+3. `df -h` shows whether a disk is full
+4. `top` shows who is busy
+5. `journalctl -p err --since "1 hour ago"` shows what is complaining
+
+## Load average
+
+The three numbers are averages over 1, 5 and 15 minutes. They count processes that are running, waiting for a CPU, or stuck waiting for disk. Compare them with the number of CPUs from `nproc`. A load of 4 is busy on 2 CPUs and relaxed on 16. If the first number is far above the third, the trouble has just started.
+
+High load with an idle CPU points at the disk or at network storage.
+
+## Reading top
+
+The `%Cpu(s)` line splits up the time:
+
+- `us` is your programs, and `sy` is the kernel
+- `id` is idle
+- `wa` is waiting for disk
+- `st` is **stolen**: the hypervisor gave the time to another machine. On AWS, a burstable instance that has used up its CPU credits shows it.
+
+Press `P` to sort by CPU, `M` by memory, and `1` to see each CPU.
+
+## Memory
+
+"Free" memory is nearly always low, and that's fine, because Linux uses the rest as a disk cache. The number that counts is **available**. When that runs out, the kernel's **OOM killer** ends a process, usually the largest one. If a service died for no reason you can see, check `journalctl -k | grep -i oom`.
+'''
+setup = '''systemctl stop resizer cachekeeper 2>/dev/null; mkdir -p /opt/perf; printf '#!/bin/bash\nend=$((SECONDS+600))\nwhile [ $SECONDS -lt $end ]; do :; done\n' > /opt/perf/resizer; printf '#!/usr/bin/python3\nimport time\nkeep = bytearray(90_000_000)\ntime.sleep(3600)\n' > /opt/perf/cachekeeper; chmod 755 /opt/perf/*; systemd-run -q --unit=resizer -p Nice=5 /opt/perf/resizer; systemd-run -q --unit=cachekeeper /opt/perf/cachekeeper; sleep 1.5'''
+cleanup = "systemctl stop resizer cachekeeper; rm -rf /opt/perf"
+demo = [
+  { say = "Someone says this server is slow. Start with the load, and the number of CPUs to compare it with.", run = "uptime; nproc", note = "Load well below the CPU count means there is room. Above it, processes are waiting." },
+  { say = "Memory next. Look at the last column, not at free.", run = "free -h", note = "`available` is what programs can still get. This container shows the memory of the whole host." },
+  { say = "Is a disk full? Skip the in-memory filesystems.", run = "df -h -x tmpfs -x devtmpfs" },
+  { say = "Now, who is busy? `top` is made for watching live. With `-b -n 1` it prints one snapshot.", run = "top -b -n 1 | head -n 10", note = "At the top is `resizer`, using a whole CPU." },
+  { say = "And who holds the most memory? `ps` can sort.", run = "ps -eo pid,user,rss,comm --sort=-rss | head -n 4", note = "`cachekeeper` holds about 90 MB. `rss` is in kB." },
+  { say = "Before you stop something, find out what it belongs to.", run = "systemctl status $(pgrep resizer) | head -n 5", note = "It's a service. So stop it with `systemctl`, or give it a lower priority if the work has to be done." },
+]
+quiz = [
+  { ask = "`free -h` shows 200 MB free and 6 GB available on an 8 GB server. Is that a problem?", right = "No, the cache is using the rest and gives it back when needed", wrong = ["Yes, memory is almost full", "Yes, it needs more swap"], why = "Look at available. Unused memory would be wasted, so Linux fills it with cached files." },
+  { ask = "The load is 12 on 4 CPUs, but the CPUs are 90% idle. What do you suspect?", right = "Processes are waiting for a disk or network storage", wrong = ["One process is using all the CPU", "The load average is broken"], why = "Load also counts processes stuck waiting for storage. Look for state `D` in `ps`, and for `wa` in `top`." },
+]

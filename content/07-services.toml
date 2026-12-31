@@ -1,6 +1,6 @@
 id = "services"
 title = "Packages and services"
-summary = "Install software, keep it running with systemd, and read its logs."
+summary = "Install software, keep it running with systemd, read its logs, and bring back a shop that is down."
 track = "Running a server"
 
 [[lessons]]
@@ -138,3 +138,120 @@ setup = "crontab -r -u student 2>/dev/null; true"
 check = '''crontab -l -u student 2>/dev/null | grep -Eq '^30\s+0?2\s+\*\s+\*\s+\*\s+/usr/bin/true' '''
 solution = "echo '30 2 * * * /usr/bin/true' | crontab -"
 explain = "`crontab -` replaces the whole crontab, so look at `crontab -l` first on a real machine. Cron jobs get a very small `PATH`, so use full paths."
+
+[[lessons]]
+id = "recon"
+title = "Incident: the shop is down"
+intro = '''
+One server, one outage, three steps. Tools that help, in the order you usually need them:
+
+- `systemctl --failed` lists services that stopped with an error. `systemctl status NAME` shows one of them.
+- `ss -ltn` shows which ports something is listening on
+- `systemctl cat NAME` prints the service's definition: what it runs, as which user, and which files it reads settings from
+- `sudo journalctl -u NAME -n 20` prints the last 20 lines the service logged. Leave a scrolling view with `q`.
+- `grep -r WORD FOLDER` finds where something is mentioned
+'''
+setup = '''
+systemctl stop shop-api report-mailer 2>/dev/null; systemctl disable -q shop-api 2>/dev/null; systemctl reset-failed shop-api report-mailer 2>/dev/null
+rm -rf /etc/shop /srv/shop /opt/shop; mkdir -p /etc/shop/conf.d /srv/shop/data /opt/shop
+echo '[{"sku":"A-100","name":"Rack rails"},{"sku":"B-200","name":"Patch panel"},{"sku":"C-300","name":"Console cable"}]' > /srv/shop/data/catalog.json
+cat > /opt/shop/server.py <<'PY'
+import http.server, os, sys
+port, workers = int(os.environ["SHOP_PORT"]), os.environ.get("SHOP_WORKERS", "2")
+path = os.path.join(os.environ["SHOP_DATA"], "catalog.json")
+print(f"shop-api starting, workers={workers}", flush=True)
+try:
+    catalog = open(path, "rb").read()
+except OSError as err:
+    sys.exit(f"FATAL cannot load catalog {path}: {err.strerror}")
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = {"/health": b"ok\n", "/products": catalog}.get(self.path)
+        self.send_response(200 if body else 404)
+        self.end_headers()
+        self.wfile.write(body or b"not found\n")
+http.server.ThreadingHTTPServer(("", port), Handler).serve_forever()
+PY
+printf 'SHOP_PORT=8088\nSHOP_DATA=/srv/shop/data\n' > /etc/shop/shop.env
+printf 'SHOP_CACHE_TTL=300\n' > /etc/shop/conf.d/10-cache.env
+printf '# performance tuning\nSHOP_WORKERS=8\nSHOP_DATA=/srv/shop/date\n' > /etc/shop/conf.d/50-tuning.env
+printf 'SHOP_LOG_LEVEL=info\n' > /etc/shop/conf.d/90-logging.env
+touch -d '40 days ago' /etc/shop/shop.env /etc/shop/conf.d/10-cache.env
+touch -d '9 hours ago' /etc/shop/conf.d/50-tuning.env; touch -d '7 hours ago' /etc/shop/conf.d/90-logging.env
+cat > /etc/systemd/system/shop-api.service <<'UNIT'
+[Unit]
+Description=Shop API
+
+[Service]
+User=www-data
+EnvironmentFile=/etc/shop/shop.env
+EnvironmentFile=/etc/shop/conf.d/10-cache.env
+EnvironmentFile=/etc/shop/conf.d/50-tuning.env
+EnvironmentFile=/etc/shop/conf.d/90-logging.env
+ExecStart=/usr/bin/python3 /opt/shop/server.py
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /etc/systemd/system/report-mailer.service <<'UNIT'
+[Unit]
+Description=Weekly report mailer
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo "mail relay 10.4.9.25:25 timed out, will retry next week" >&2; exit 1'
+UNIT
+systemctl daemon-reload; systemctl start report-mailer 2>/dev/null; systemctl start shop-api
+for _ in {1..30}; do systemctl is-failed -q shop-api && break; sleep 0.1; done
+'''
+
+[[lessons.exercises]]
+id = "incident-triage"
+title = "Triage: what is actually broken?"
+prompt = '''
+It's 07:10 and the online shop is down. Clients get **connection refused** on port **8088** of this server, and you have never logged in to it before.
+
+Which **service** should be answering on that port? More than one thing is broken here, so make sure you have the right one.
+
+Only look for now. Fixing it comes after you know the cause.
+'''
+tools = ["systemctl --failed", "systemctl cat NAME", "grep -r WORD /etc/shop"]
+hints = ["Connection refused usually means nothing is listening. `ss -ltn` confirms it.", "`systemctl --failed` shows two services. `systemctl cat NAME` shows what each one runs and where its settings are.", "`grep -r 8088 /etc/shop`, and see which service reads that file."]
+accept = ["shop-api", "shop-api.service"]
+replies = { "report-mailer" = "That one has failed too, but it only sends a weekly report. It has nothing to do with port 8088." }
+solution = "systemctl --failed --no-pager\nsystemctl cat shop-api --no-pager\ngrep -r 8088 /etc/shop"
+explain = "Refused means the machine answered and nothing was listening. A **timeout** would point at a security group, a NACL or a firewall instead. The mailer was an old, unrelated failure. Real servers are full of those."
+
+[[lessons.exercises]]
+id = "incident-cause"
+title = "Root cause: why does it die?"
+prompt = '''
+`shop-api` won't stay up. The late shift says they "only did some tuning, nothing that could break it".
+
+Find out why the service dies, then trace it to the **file** that contains the bad setting. What is that file's full path?
+'''
+tools = ["sudo journalctl -u shop-api -n 20", "ls /srv/shop", "grep -r SHOP_DATA /etc/shop"]
+hints = ["The service logged exactly what it couldn't open: `sudo journalctl -u shop-api -n 20`.", "Look closely at the path in the error, and compare it with `ls /srv/shop`.", "`systemctl cat shop-api` lists the settings files. When two of them set the same thing, the later one wins. `grep -r SHOP_DATA /etc/shop` shows where it's set."]
+accept = ["/etc/shop/conf.d/50-tuning.env", "50-tuning.env", "conf.d/50-tuning.env"]
+replies = { "shop.env" = "That file sets the folder correctly. A file that is read after it changes the value.", "90-logging.env" = "It was changed most recently, but look inside: it only sets the log level.", "catalog.json" = "That's the file it failed to open. Which settings file sends it to that folder?", "date" = "That's the wrong folder. Which settings file sends the service there?" }
+solution = "sudo journalctl -u shop-api -n 5 --no-pager\nls /srv/shop\ngrep -r SHOP_DATA /etc/shop"
+explain = "The log named the symptom and `grep` found the source. The file with the newest date was innocent, so a recent change is a lead, not proof."
+
+[[lessons.exercises]]
+id = "incident-fix"
+title = "Fix it, and prove it"
+prompt = '''
+`/etc/shop/conf.d/50-tuning.env` sends the service to `/srv/shop/date`, but the folder is called `data`.
+
+Bring the shop back. Correct the setting itself, without a workaround, and keep the tuning. This server also gets patched and **rebooted tonight**.
+'''
+tools = ["sudo nano FILE", "sudo systemctl restart NAME", "curl URL", "sudo systemctl enable NAME"]
+hints = ["Open the file with `sudo nano /etc/shop/conf.d/50-tuning.env`, change `date` to `data`, save with Ctrl+O and Enter, and leave with Ctrl+X.", "The service reads its settings when it starts: `sudo systemctl restart shop-api`. Then test it with `curl localhost:8088/products`.", "`sudo systemctl enable shop-api` makes it start at boot."]
+goals = [
+  { text = "The bad setting is corrected, and `SHOP_WORKERS=8` is still in the file", check = "f=/etc/shop/conf.d/50-tuning.env; grep -qx SHOP_WORKERS=8 $f && ! grep -q '^SHOP_DATA=.*/date' $f && [ ! -e /srv/shop/date ]" },
+  { text = "`shop-api` is running", check = "systemctl is-active -q shop-api" },
+  { text = "`http://localhost:8088/products` returns the catalog", check = "curl -fsm 3 http://localhost:8088/products | grep -q 'Patch panel'" },
+  { text = "It will start by itself after tonight's reboot", check = "systemctl is-enabled -q shop-api" },
+]
+solution = "sudo sed -i 's/date/data/' /etc/shop/conf.d/50-tuning.env\nsudo systemctl restart shop-api\nsudo systemctl enable shop-api\ncurl localhost:8088/products"
+explain = "Running now and starting at boot are two separate things, and a service that was started by hand often has only the first. For the write-up: a typo in an override file, which a health check after the change would have caught."

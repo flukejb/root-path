@@ -1,0 +1,249 @@
+[addresses]
+title = "Addresses, networks and routes"
+commands = [
+  { use = "ip -br addr", does = "lists interfaces and their addresses, one per line" },
+  { use = "ip route", does = "shows where packets go. `default` is the gateway" },
+  { use = "ip route get ADDRESS", does = "shows which way one packet would take" },
+  { use = "ping -c 3 HOST", does = "sends three pings" },
+  { use = "sudo ip addr add ADDRESS/24 dev eth0", does = "adds an address until the next reboot" },
+  { use = "sudo ip addr del ADDRESS/24 dev eth0", does = "takes it away again" },
+]
+objectives = [
+  { text = "Find out which address belongs to which interface", by = ["ip-addr"] },
+  { text = "Tell where a packet will go", by = ["default-route"] },
+  { text = "Test whether another machine can be reached", by = ["ping-host"] },
+  { text = "Change an address while the machine is running", by = ["add-address"] },
+]
+text = '''
+You know this from VPCs and subnets. Here is the same thing, seen from inside the server.
+
+## Interfaces and addresses
+
+A server has an **interface** for each network it is connected to, such as `eth0` or `ens5`, plus `lo`, the loopback, which only talks to itself. In `10.4.1.20/24`, the `/24` says how much of the address names the network. Everything in `10.4.1.x` is a neighbour, and all the rest is somewhere else.
+
+## Routes
+
+For each packet, the kernel looks in its routing table and takes the **most specific** match. To a neighbour it delivers directly. Everything else goes to the **default gateway**. In a VPC it's the first usable address of the subnet, such as `10.4.1.1`, and from there the route table of the subnet takes over.
+
+`ip route get ADDRESS` tells you exactly what would happen to a packet, including which source address it would use. On a server with two interfaces or a VPN, this one command saves an hour.
+
+## Work from the inside out
+
+When something can't be reached, check in this order:
+
+1. Does the interface have an address, and is it UP? `ip -br addr`
+2. Is there a route? `ip route get TARGET`
+3. Does the target answer? `ping`, or better, test the real port
+4. Where does it stop? `traceroute` or `mtr`
+5. Can the **reply** find its way back? This one gets forgotten, and it's common with VPNs and peering.
+
+A ping without a reply proves little, because many firewalls block it.
+
+## Changes that last
+
+Whatever you do with `ip` is gone after a reboot. That makes it good for testing. Permanent settings live in `/etc/netplan` on Ubuntu, and with NetworkManager on Red Hat. `sudo netplan try` goes back by itself if you don't confirm, which is just what you want over SSH.
+'''
+setup = "/usr/local/sbin/lab-net-up; nft flush ruleset; ip addr del 10.20.0.60/24 dev eth0 2>/dev/null; true"
+cleanup = "ip addr del 10.20.0.60/24 dev eth0"
+demo = [
+  { say = "One line per interface: name, state, addresses.", run = "ip -br addr", note = "`lo` is the machine talking to itself. `eth0` is on the network `10.20.0.0/24`." },
+  { say = "Where do packets go?", run = "ip route", note = "Neighbours are reached directly over `eth0`. All the rest goes to the gateway, `10.20.0.1`." },
+  { say = "Ask about one target. This one is a neighbour.", run = "ip route get 10.20.0.1" },
+  { say = "And this one isn't.", run = "ip route get 8.8.8.8", note = "`via 10.20.0.1` means it goes through the gateway. `src` is the address the other side would see." },
+  { say = "Does the neighbour answer? Two pings are enough.", run = "ping -c 2 10.20.0.1" },
+  { say = "Add a second address for a test.", run = "sudo ip addr add 10.20.0.60/24 dev eth0; ip -br addr show eth0" },
+  { say = "Take it away again. A reboot would have done the same.", run = "sudo ip addr del 10.20.0.60/24 dev eth0; ip -br addr show eth0" },
+]
+quiz = [
+  { ask = "A server at `10.4.1.20/24` sends a packet to `10.4.2.5`. Where does it go first?", right = "To the default gateway", wrong = ["Straight to `10.4.2.5`", "To the DNS server"], why = "With `/24`, only `10.4.1.x` is local. `10.4.2.5` is in another network, so the gateway has to pass it on." },
+]
+
+[ports]
+title = "Ports, and testing a connection"
+commands = [
+  { use = "sudo ss -tlnp", does = "lists listening ports, and which program has them" },
+  { use = "nc -zv HOST PORT", does = "tests one port: succeeded, refused or timed out" },
+  { use = "curl URL", does = "fetches a page" },
+  { use = "curl -s URL", does = "does so without the progress meter" },
+  { use = "curl -v URL", does = "shows the whole conversation" },
+  { use = "curl -I URL", does = "shows only the headers" },
+  { use = "curl -s -o /dev/null -w '%{http_code}\\n' URL", does = "prints only the status code" },
+  { use = "curl -m 5 URL", does = "gives up after 5 seconds" },
+]
+objectives = [
+  { text = "Find out what is listening, and for whom", by = ["ss-listen"] },
+  { text = "Test one port and read the result correctly", by = ["nc-port"] },
+  { text = "Test a web service from the command line", by = ["curl-status", "curl-code"] },
+]
+text = '''
+An address gets a packet to the machine. The **port** gets it to the right program.
+
+## Listening, and on which address
+
+`sudo ss -tlnp` lists every TCP port that something is listening on, and which program it is. Look at the address in front of the port:
+
+- `127.0.0.1:5432` accepts connections only from this machine
+- `0.0.0.0:80` accepts them on every IPv4 address
+- `[::]:80` does so on IPv6, and usually on IPv4 as well
+- `10.4.1.20:80` accepts them only on that address
+
+"It works on the server but not from outside" is very often the first of these.
+
+## Three possible results
+
+Test with `nc -zv HOST PORT`:
+
+- **Succeeded**: the path is open and something is listening. The problem is higher up.
+- **Refused**: the machine answered, but nothing is listening there. Look at the service.
+- **Timed out**: silence. Something drops the packet. Look at security groups, NACLs, routes and the host firewall.
+
+This separates problems of the server from problems of the network in a few seconds. Do it before you change anything.
+
+## curl
+
+- `curl -v URL` shows everything, including name lookup, connection and TLS
+- `curl -I URL` shows only the headers
+- `curl -m 5` gives up after 5 seconds. Always set this in scripts.
+- `curl -f` fails on HTTP errors such as 404 and 500
+- `curl --resolve NAME:443:ADDRESS https://NAME/` tests one server behind a load balancer without touching DNS
+
+## What the codes mean
+
+Codes in the 400s say the **request** was wrong, such as 401 for not signed in, 403 for not allowed and 404 for not there. Codes in the 500s say the **server** failed. From a load balancer, 502 means the target sent a bad answer, 503 that it has no healthy target, and 504 that the target took too long.
+'''
+setup = '''/usr/local/sbin/lab-net-up; nft flush ruleset; systemctl start lab-web; systemctl stop intern 2>/dev/null; systemd-run -q --unit=intern --working-directory=/opt/lab/web python3 -m http.server 7100 --bind 127.0.0.1; for i in $(seq 40); do ss -tln | grep -q :7100 && break; sleep 0.1; done'''
+cleanup = "systemctl stop intern; nft flush ruleset"
+demo = [
+  { say = "What is listening on this machine? TCP, listening, numbers, processes.", run = "sudo ss -tlnp", note = "Port 7100 is bound to `127.0.0.1`. No other machine can use it, whatever the firewall says." },
+  { say = "It works from here.", run = "curl -s 127.0.0.1:7100/status.json" },
+  { say = "Now from the other machine. In this lab, `outside` runs a command over there.", run = "outside nc -zv -w 2 10.20.0.10 7100", note = "Refused. The machine can be reached, but nothing is listening on its network address.", fails = true },
+  { say = "For comparison, a port that something silently drops. We add a firewall rule for the test.", run = "sudo nft add table inet t; sudo nft add chain inet t i '{ type filter hook input priority 0; }'; sudo nft add rule inet t i tcp dport 7200 drop" },
+  { say = "Same test, on that port.", run = "outside nc -zv -w 2 10.20.0.10 7200", note = "This took the full two seconds and timed out. Refused is quick, and dropped is slow.", fails = true },
+  { say = "Next, a web server. See the whole conversation with `-v`.", run = "curl -sv http://web.lab/status.json 2>&1 | head -n 16", note = "Lines with `>` are what you sent, and lines with `<` are the answer. First comes the name lookup, then the connection." },
+  { say = "For a health check, the code and the time are enough.", run = "curl -s -o /dev/null -m 5 -w 'code %{http_code} in %{time_total}s\\n' http://web.lab/" },
+]
+quiz = [
+  { ask = "From your laptop, port 8080 is refused. On the server, `curl localhost:8080` works. What is most likely?", right = "The program listens only on `127.0.0.1`", wrong = ["The security group blocks port 8080", "DNS points to the wrong server"], why = "A security group drops packets, so you would see a timeout. Refused means you reached the machine." },
+]
+
+[names]
+title = "Names, DNS and looking at packets"
+commands = [
+  { use = "getent hosts NAME", does = "looks up a name the way programs do" },
+  { use = "dig +short NAME", does = "asks DNS only" },
+  { use = "echo 'ADDRESS NAME' | sudo tee -a /etc/hosts", does = "gives a name an address on this machine" },
+  { use = "sudo tcpdump -i eth0 -nn port 80", does = "shows packets as they pass" },
+  { use = "sudo tcpdump -i eth0 -c 4 -w FILE port 80", does = "saves four packets to a file" },
+  { use = "tcpdump -nn -r FILE", does = "reads them back" },
+]
+objectives = [
+  { text = "Know where a name comes from, and override it for a test", by = ["hosts-entry"] },
+  { text = "Capture packets and see what is really sent", by = ["tcpdump-capture"] },
+]
+text = '''
+## How a name becomes an address
+
+A program asks the system, and the system follows `/etc/nsswitch.conf`. Usually that means:
+
+1. `/etc/hosts`, a plain text file, first
+2. then **DNS**, using the servers in `/etc/resolv.conf`
+
+On Ubuntu, `/etc/resolv.conf` normally points to `127.0.0.53`. That is systemd-resolved, a local cache. `resolvectl status` shows the real servers behind it.
+
+So there are two different questions:
+
+- `getent hosts NAME`: what will **programs** get?
+- `dig NAME`: what does **DNS** say?
+
+If the answers differ, look in `/etc/hosts`.
+
+## Useful dig
+
+- `dig +short NAME` prints only the answer
+- `dig @10.4.0.2 NAME` asks one particular server. Compare the VPC resolver with the public ones to understand split DNS.
+- `dig NAME CNAME`, `MX` or `TXT` asks for other records
+
+The number in an answer is the **TTL**: how many seconds others may keep it. After a change, old answers live on for that long. Lower it the day before a migration.
+
+**NXDOMAIN** means the name doesn't exist. **SERVFAIL** means the server couldn't find out. A timeout means you can't reach the DNS server at all.
+
+## When nothing else explains it
+
+`tcpdump` shows the packets. Run it on both ends and you know which side is losing them.
+
+- `-i any` or `-i eth0` picks the interface
+- `-nn` keeps addresses and ports as numbers
+- `-c 10` stops after ten packets
+- a filter such as `host 10.4.1.20 and port 443`
+
+A TCP connection starts with three packets: `[S]`, `[S.]`, `[.]`. If you see only `[S]`, repeated, nobody answers. An `[R]` or `[R.]` is a refusal.
+'''
+setup = '''/usr/local/sbin/lab-net-up; systemctl start lab-web; nft flush ruleset; grep -v 'intranet\.lab' /etc/hosts > /tmp/h; cat /tmp/h > /etc/hosts; rm -f /tmp/h /tmp/demo.pcap'''
+cleanup = "grep -v 'intranet\\.lab' /etc/hosts > /tmp/h; cat /tmp/h > /etc/hosts; rm -f /tmp/h /tmp/demo.pcap"
+demo = [
+  { say = "In which order does this system look up names?", run = "grep hosts /etc/nsswitch.conf", note = "`files` is `/etc/hosts`, and it comes before `dns`." },
+  { say = "Ask the way programs do.", run = "getent hosts web.lab; grep web.lab /etc/hosts", note = "The answer comes from the file, not from DNS." },
+  { say = "A name nobody has configured gives nothing.", run = "getent hosts intranet.lab || echo 'not found'" },
+  { say = "Point it at the web server. This is how you test a new server before you change DNS.", run = "echo '10.20.0.1 intranet.lab' | sudo tee -a /etc/hosts; curl -s http://intranet.lab/", note = "Remove such lines when you are done. Forgotten ones cause trouble years later." },
+  { say = "Now look at the packets. Start a capture in the background, make a request, and wait for it to finish.", run = "sudo timeout 5 tcpdump -i eth0 -nn -c 6 -Z root -w /tmp/demo.pcap port 80 2>/dev/null & sleep 1.5; curl -s http://web.lab/ > /dev/null; wait" },
+  { say = "Read it back.", run = "sudo tcpdump -nn -r /tmp/demo.pcap 2>/dev/null | cut -c1-90", note = "First the handshake: `[S]`, `[S.]`, `[.]`. Then the request, and the answer. If the first line only repeated, nothing would be answering." },
+]
+quiz = [
+  { ask = "`dig` returns the new address, but the application still connects to the old one. What do you check?", right = "`/etc/hosts`, and whether the application has cached the old address", wrong = ["The routing table", "The security group"], why = "`dig` ignores `/etc/hosts`. `getent hosts NAME` shows what programs get. Long-running programs can also keep an old answer until you restart them." },
+]
+
+[certificates]
+title = "TLS certificates"
+commands = [
+  { use = "openssl x509 -noout -enddate -in FILE", does = "shows when a certificate ends" },
+  { use = "openssl x509 -noout -ext subjectAltName -in FILE", does = "lists the names it covers" },
+  { use = "openssl s_client -connect HOST:443 -servername NAME", does = "shows what a live server sends" },
+]
+objectives = [
+  { text = "See when a certificate runs out", by = ["cert-expiry"] },
+  { text = "See which names a certificate covers", by = ["cert-names"] },
+]
+text = '''
+Expired certificates cause outages that everybody saw coming and nobody had in their calendar. Checking one takes a single command.
+
+## What a certificate says
+
+It ties a **public key** to one or more **names**, for a limited time, and is signed by a **certificate authority**. A client checks four things:
+
+1. Is the name I asked for in the certificate?
+2. Is today between its start and end date?
+3. Is it signed by an authority I trust, directly or through intermediates?
+4. Does the server hold the matching private key?
+
+## The errors, and what they mean
+
+- **certificate has expired**: renew it, then **reload** the service. Many programs read the file only when they start, so a renewed file on its own changes nothing.
+- **no alternative certificate subject name matches**: the name isn't covered. `*.example.com` covers `www.example.com`, but neither `example.com` nor `a.b.example.com`.
+- **unable to get local issuer certificate**: the server doesn't send its **intermediate** certificate. Browsers often work around it, while `curl` and other programs fail.
+- **self-signed certificate**: expected for internal tools. Add your own authority to the client. Don't turn off checking.
+
+If everything looks right and it's still "not yet valid", check the clock of the client.
+
+## Looking at one
+
+- A file: `openssl x509 -noout -subject -enddate -in FILE`
+- A live server: `openssl s_client -connect HOST:443 -servername NAME </dev/null`, piped into the same command
+
+Use `-servername`, because one address can serve many certificates and the server picks by name.
+
+On AWS, ACM renews the certificates it issued if they are validated by DNS and that record is still there. Certificates you **imported** are never renewed for you.
+'''
+setup = '''rm -rf $H/tls; mkdir $H/tls; cd $H/tls; openssl req -x509 -newkey rsa:2048 -nodes -keyout site.key -out site.crt -days 20 -subj /CN=www.demo.lab -addext 'subjectAltName=DNS:www.demo.lab,DNS:api.demo.lab' 2>/dev/null; chown -R student: $H/tls; systemctl stop tlsdemo 2>/dev/null; printf 'import http.server, ssl\nctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)\nctx.load_cert_chain("site.crt", "site.key")\ns = http.server.ThreadingHTTPServer(("127.0.0.1", 7443), http.server.SimpleHTTPRequestHandler)\ns.socket = ctx.wrap_socket(s.socket, server_side=True)\ns.serve_forever()\n' > server.py; systemd-run -q --unit=tlsdemo --working-directory=$H/tls python3 server.py; for i in $(seq 40); do ss -tln | grep -q :7443 && break; sleep 0.1; done; grep -q www.demo.lab /etc/hosts || echo '127.0.0.1 www.demo.lab old.demo.lab' >> /etc/hosts'''
+cleanup = "systemctl stop tlsdemo; rm -rf /home/student/tls; grep -v 'demo\\.lab' /etc/hosts > /tmp/h; cat /tmp/h > /etc/hosts; rm -f /tmp/h"
+demo = [
+  { say = "Read the main facts from a certificate file.", run = "cd ~/tls; openssl x509 -noout -subject -issuer -dates -in site.crt", note = "Subject and issuer are the same, so this one is self-signed. `notAfter` is the day it stops working." },
+  { say = "Will it still be good in 30 days? That is 2592000 seconds.", run = "openssl x509 -noout -checkend 2592000 -in site.crt", note = "It will expire. The exit code is 1, so this works as an alert in a script.", fails = true },
+  { say = "Which names does it cover?", run = "openssl x509 -noout -ext subjectAltName -in site.crt", note = "Clients look only at this list, not at the subject." },
+  { say = "Now ask a running server, the way a client does.", run = "openssl s_client -connect 127.0.0.1:7443 -servername www.demo.lab </dev/null 2>/dev/null | openssl x509 -noout -enddate", note = "Always check this one too. The file may be new while the service still uses the old one." },
+  { say = "What does a client say about it?", run = "curl -sS https://www.demo.lab:7443/ -o /dev/null", note = "It isn't signed by anyone `curl` trusts.", fails = true },
+  { say = "Tell it to trust this certificate, and use a name that isn't covered.", run = "curl -sS --cacert site.crt https://old.demo.lab:7443/ -o /dev/null", note = "Trusted now, but the name doesn't match. A different error, with a different fix.", fails = true },
+  { say = "The right name and the right trust.", run = "curl -sS --cacert site.crt https://www.demo.lab:7443/ -o /dev/null && echo 'connection is fine'" },
+]
+quiz = [
+  { ask = "You renewed a certificate, but visitors still see the expired one. What did you forget?", right = "To reload the web server", wrong = ["To make a new private key", "To clear the DNS cache"], why = "Most servers read the certificate once, when they start. Check the running server with `openssl s_client`, not only the file." },
+]

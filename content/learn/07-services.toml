@@ -1,0 +1,281 @@
+[packages]
+title = "Installing software"
+commands = [
+  { use = "dpkg -S FILE", does = "says which package a file came from" },
+  { use = "dpkg -L NAME", does = "lists the files of a package" },
+  { use = "dpkg -l NAME", does = "shows whether a package is installed, and its version" },
+  { use = "sudo apt update", does = "refreshes the list of available packages" },
+  { use = "sudo apt install NAME", does = "installs a package" },
+  { use = "sudo apt install ./FILE.deb", does = "installs a package from a file. The path needs a `/`" },
+  { use = "sudo apt purge NAME", does = "removes a package and its settings" },
+]
+objectives = [
+  { text = "Find out which package a file came from", by = ["dpkg-owner"] },
+  { text = "Install and remove packages cleanly", by = ["apt-install-local", "apt-remove"] },
+]
+text = '''
+A **package** is an archive with a program, its default settings, and a list of the other packages it needs. The package manager knows every file it put on the system, and that is worth a lot. It can upgrade, verify and remove, which nobody can do for files you copied in by hand.
+
+## Two layers
+
+- `dpkg` handles single `.deb` files and knows what is installed
+- `apt` works on top of it. It downloads from **repositories**, checks signatures and brings in what a package needs.
+
+On Red Hat, Rocky and Amazon Linux it's `rpm` and `dnf`. The ideas are the same:
+
+- `apt install` is `dnf install`
+- `dpkg -S FILE` is `rpm -qf FILE`
+- `dpkg -L NAME` is `rpm -ql NAME`
+
+## Update and upgrade are different things
+
+- `apt update` only refreshes the **list** of what is available
+- `apt upgrade` installs the newer versions
+
+If a package "can't be found", you probably need the first one.
+
+## Doing it safely on a server
+
+1. Look first: `apt list --upgradable`, or `apt -s upgrade`, which only simulates.
+2. Installing a service on Ubuntu usually **starts** it right away. Be ready for an open port.
+3. `apt-mark hold NAME` keeps a package at its version, for things like databases that you upgrade on purpose.
+4. `/var/run/reboot-required` exists when an update needs a reboot. Kernel updates always do.
+5. When asked about a changed settings file, keep yours, and compare it with the new one afterwards.
+
+`remove` leaves settings behind and `purge` takes them too.
+'''
+setup = "dpkg -P hello-lab >/dev/null 2>&1; true"
+cleanup = "dpkg -P hello-lab"
+demo = [
+  { say = "Where does the command `ss` come from? Ask which package owns the file.", run = "dpkg -S $(which ss)", note = "The package has a different name from the command. This is how you find out what to install on another server." },
+  { say = "What else is in that package? Look only at the programs.", run = "dpkg -L iproute2 | grep bin/ | head -n 8" },
+  { say = "Before you install a file somebody sent you, look inside.", run = "dpkg -I /opt/lab/hello-lab_1.0_all.deb | tail -n 8", note = "Name, version, and what it says it does." },
+  { say = "Rehearse the installation. `-s` simulates and changes nothing.", run = "apt-get install -s /opt/lab/hello-lab_1.0_all.deb | tail -n 4" },
+  { say = "Now do it.", run = "sudo apt-get install -y /opt/lab/hello-lab_1.0_all.deb 2>&1 | tail -n 3; hello-lab" },
+  { say = "Is it installed, and which version?", run = "dpkg -l hello-lab | tail -n 1", note = "`ii` means it should be installed and it is." },
+  { say = "Take it off again, settings included.", run = "sudo apt-get purge -y hello-lab 2>&1 | tail -n 1; which hello-lab || echo removed" },
+]
+quiz = [
+  { ask = "`apt install nginx` says it can't find the package on a brand new server. What do you try first?", right = "`sudo apt update`", wrong = ["`sudo apt upgrade`", "Download the `.deb` file by hand"], why = "A new server often has no package lists yet. `update` fetches them." },
+]
+
+[systemd]
+title = "Services with systemd"
+commands = [
+  { use = "systemctl status NAME", does = "shows whether a service runs, and its last log lines" },
+  { use = "sudo systemctl start NAME", does = "starts it now. `stop` and `restart` work the same way" },
+  { use = "sudo systemctl enable NAME", does = "makes it start at boot. `disable` undoes that" },
+  { use = "sudo systemctl enable --now NAME", does = "does both" },
+  { use = "systemctl cat NAME", does = "prints the unit: what it runs, as whom, with which settings" },
+  { use = "sudo systemctl daemon-reload", does = "makes systemd read changed unit files" },
+  { use = "systemctl list-timers", does = "shows scheduled jobs" },
+  { use = "systemctl --failed", does = "lists services that have failed" },
+]
+objectives = [
+  { text = "Read the state of a service", by = ["service-status"] },
+  { text = "Control what runs now and what starts at boot", by = ["service-enable"] },
+  { text = "Turn a script into a proper service", by = ["write-unit"] },
+]
+text = '''
+systemd is the first process. It starts everything else, in the right order, and keeps an eye on it. What it manages are **units**: services, timers, mounts, sockets.
+
+## Two separate questions
+
+- Is it running **now**? `start` and `stop` change that.
+- Will it start at **boot**? `enable` and `disable` change that.
+
+`enable --now` does both. Also learn the difference between these two: `restart` stops and starts, so connections drop. `reload` asks the service to read its settings again while it keeps running, if it can.
+
+## Where units live
+
+- `/usr/lib/systemd/system` has the ones from packages. Don't edit those, because the next update replaces them.
+- `/etc/systemd/system` has yours, and these win
+
+To change a packaged unit, run `sudo systemctl edit NAME`. It makes a small **drop-in** file that holds only your changes.
+
+After changing a unit by hand, run `sudo systemctl daemon-reload`, or systemd goes on using the old text.
+
+## A unit that behaves well
+
+- `User=` so it doesn't run as root
+- `Restart=on-failure` to bring it back after a crash
+- `After=network-online.target` together with `Wants=network-online.target`, if it needs the network
+- `WantedBy=multi-user.target` under `[Install]`, which is what `enable` looks at
+
+`ExecStart=` needs a full path and isn't run by a shell, so pipes and `>` don't work there. If you need them, put them in a script.
+
+## Timers
+
+A `.timer` unit runs a service on a schedule. Compared with cron you get logs in the journal, and with `Persistent=true` a run that was missed while the machine was off is made up for. `systemctl list-timers` shows what comes next.
+'''
+setup = '''systemctl disable -q --now greeter 2>/dev/null; rm -rf /etc/systemd/system/greeter.service* ; printf '#!/bin/bash\necho "greeter started as $(whoami)"\nwhile :; do sleep 2; done\n' > /usr/local/bin/greeter; chmod 755 /usr/local/bin/greeter; systemctl daemon-reload'''
+cleanup = "systemctl disable -q --now greeter; rm -rf /etc/systemd/system/greeter.service* /usr/local/bin/greeter; systemctl daemon-reload; systemctl reset-failed greeter"
+demo = [
+  { say = "Here is a script that should always be running.", run = "cat /usr/local/bin/greeter" },
+  { say = "Write a unit for it. In real life use an editor. `printf` keeps the demo short.", run = "printf '[Service]\\nUser=nobody\\nExecStart=/usr/local/bin/greeter\\nRestart=always\\n\\n[Install]\\nWantedBy=multi-user.target\\n' | sudo tee /etc/systemd/system/greeter.service", note = "What to run, as whom, what to do if it stops, and when to start it." },
+  { say = "Tell systemd to read it, then start it now and at every boot.", run = "sudo systemctl daemon-reload; sudo systemctl enable --now greeter" },
+  { say = "Check it. Read the Loaded and Active lines first.", run = "sleep 0.5; systemctl status greeter", note = "`enabled` is about boot, `active (running)` is about now. The last lines are its log, and it runs as `nobody`." },
+  { say = "Does it come back after a crash? Kill it the hard way.", run = "sudo systemctl kill -s KILL greeter; sleep 1; systemctl is-active greeter; systemctl show -P NRestarts greeter", note = "Running again, with one restart counted. A number that keeps rising means it is crashing in a loop." },
+  { say = "Which jobs run on a schedule here?", run = "systemctl list-timers --all | head -n 5", note = "Timers do what cron does, with better logs." },
+]
+quiz = [
+  { ask = "You edited a unit file and restarted the service, but nothing changed. What did you forget?", right = "`sudo systemctl daemon-reload`", wrong = ["`sudo systemctl enable`", "To reboot"], why = "systemd keeps the unit in memory. Until you reload it, a restart uses the old text." },
+  { ask = "A service is `disabled` and `active (running)`. What happens after a reboot?", right = "It won't start by itself", wrong = ["It starts, because it was running before", "It starts, but a minute later"], why = "Running now says nothing about boot. Somebody started it by hand and forgot `enable`." },
+]
+
+[journal]
+title = "Logs and scheduled jobs"
+commands = [
+  { use = "journalctl -u NAME", does = "shows the log of a service. Add `sudo` if you see too little" },
+  { use = "journalctl -u NAME -n 20", does = "shows the last 20 lines" },
+  { use = "journalctl -f", does = "follows the log live" },
+  { use = "journalctl -p err", does = "shows only errors and worse" },
+  { use = "journalctl --since '10 min ago'", does = "limits the time" },
+  { use = "crontab -e", does = "edits your scheduled jobs" },
+  { use = "crontab -l", does = "lists them" },
+  { use = "echo 'LINE' | crontab -", does = "replaces all of them with one line" },
+]
+objectives = [
+  { text = "Find out why a service failed", by = ["journal-unit"] },
+  { text = "Schedule a job that works when nobody is logged in", by = ["timer"] },
+]
+text = '''
+systemd catches everything a service prints and keeps it in the **journal**, with the time, the unit and the priority. You ask questions with `journalctl` instead of hunting for files.
+
+## Narrow it down
+
+Combine these freely:
+
+- `-u NAME` for one service
+- `--since "10 min ago"` or `--since 08:00 --until 08:30`
+- `-p err` for errors and worse
+- `-b` for this boot, `-b -1` for the one before. This is the one to use after a crash.
+- `-k` for messages from the kernel
+- `-f` to follow live, `-n 50` for the last lines
+- `-g WORD` to search in the messages
+
+Not everything is in there. Web servers and databases often write their own files under `/var/log`.
+
+## Is it kept?
+
+The journal survives a reboot only if `/var/log/journal` exists. `journalctl --disk-usage` shows its size, and `--vacuum-time=30d` clears out old entries. Text logs in `/var/log` are renamed and compressed by **logrotate**, with rules in `/etc/logrotate.d`.
+
+## cron
+
+`crontab -e` edits your own schedule. Five fields, then the command:
+
+`minute  hour  day-of-month  month  day-of-week`
+
+- `0 3 * * *` is every night at 03:00
+- `*/10 * * * *` is every ten minutes
+- `0 8 * * 1` is Mondays at 08:00
+
+## Why it works by hand and not in cron
+
+- `PATH` is very short there, so use full paths
+- Your shell settings and variables aren't loaded
+- It starts in your home folder, not in the script's folder
+- `%` has a special meaning, so write it as `\\%`
+- The output goes to local mail that nobody reads, so send it to a log with `>> FILE 2>&1`
+
+And check the time zone. Many servers run on UTC, and your 02:30 isn't theirs.
+'''
+setup = '''systemctl stop invoices 2>/dev/null; systemctl reset-failed invoices 2>/dev/null; printf '#!/bin/bash\necho "invoices 3.1 starting"\necho "connecting to db.internal:5432"\necho "<3>password for user invoices was rejected" >&2\nexit 2\n' > /usr/local/bin/invoices; chmod 755 /usr/local/bin/invoices; printf '[Unit]\nDescription=Invoices\n[Service]\nExecStart=/usr/local/bin/invoices\n' > /etc/systemd/system/invoices.service; systemctl daemon-reload; systemctl start invoices; crontab -r -u student 2>/dev/null; sleep 0.5'''
+cleanup = "systemctl stop invoices; systemctl reset-failed invoices; rm -f /etc/systemd/system/invoices.service /usr/local/bin/invoices; systemctl daemon-reload; crontab -r -u student"
+demo = [
+  { say = "The service `invoices` isn't running. Ask for its log.", run = "journalctl -u invoices -n 6", note = "It started, tried the database, and its password was rejected. The two last lines only say that it ended." },
+  { say = "On a noisy service, show only errors and worse.", run = "journalctl -u invoices -p err -n 5", note = "Straight to the line that matters." },
+  { say = "Don't know which service it is? Ask for all errors of the last ten minutes.", run = "journalctl -p err --since '10 min ago' -n 5" },
+  { say = "Now a scheduled job. Check what is there first, because the next step replaces it.", run = "crontab -l", note = "Empty. `crontab` counts that as an error, but it's fine.", fails = true },
+  { say = "Every night at 03:15, with a full path and a log. Normally you would use `crontab -e`.", run = "echo '15 3 * * * /usr/bin/uptime >> /home/student/load.log 2>&1' | crontab -; crontab -l" },
+  { say = "Scheduled for whose night? Check the clock and time zone of the server.", run = "date", note = "UTC. 03:15 here is late evening in the Americas and morning in Asia." },
+]
+quiz = [
+  { ask = "A server crashed at night and is up again. How do you see the last messages before the crash?", right = "`journalctl -b -1 -e`", wrong = ["`journalctl -f`", "`journalctl -b`"], why = "`-b -1` is the previous boot, and `-e` jumps to its end. It works only if the journal is kept on disk." },
+]
+
+[recon]
+title = "How to take on an outage"
+commands = [
+  { use = "systemctl --failed", does = "lists services that have failed. Start here" },
+  { use = "ss -ltn", does = "lists the ports something is listening on" },
+  { use = "curl URL", does = "fetches a page, the way a client would" },
+  { use = "grep -r WORD /etc/NAME", does = "finds which settings file mentions something" },
+]
+objectives = [
+  { text = "Tell which service is behind an outage, and ignore the ones that aren't", by = ["incident-triage"] },
+  { text = "Trace a failure from its log line to the setting that caused it", by = ["incident-cause"] },
+  { text = "Fix a service, prove it works, and make sure it survives a reboot", by = ["incident-fix"] },
+]
+text = '''
+You can read units, logs and settings now. This lesson puts them together. You log in to a server you have never seen, something on it is down, and people are waiting. Two new commands help: `ss -ltn` lists the ports something is listening on, and `curl URL` fetches a page the way a client would.
+
+## The four parts that can break
+
+When a service is down, look at these:
+
+- **The unit**, a small text file that says what to run and as which user. It often names the files that hold the settings.
+- **The settings**, usually somewhere under `/etc`. They can be split over several files, and then a later file overrides an earlier one.
+- **The port** it listens on, if other machines talk to it
+- **The log**, which systemd keeps in the **journal**
+
+An outage is one of those four not matching the others. The unit points at a file that isn't there, or the settings name a port that is taken.
+
+## What the client's error tells you
+
+The error on the other end is your first clue:
+
+- **Connection refused**: the machine answered, but nothing is listening on that port. Look at the service.
+- **Timeout**: nothing answered at all. Look at the network first: security group, NACL, route, host firewall.
+- **An HTTP error such as 500 or 502**: something is listening and it is unhappy. Look at its log.
+
+## The method
+
+1. **Confirm** the symptom yourself. Don't trust the ticket.
+2. **Find the service** that should be answering.
+3. **Read its log**, and look for the first real error.
+4. **Follow the names** in that error to a file or setting.
+5. **Change one thing**, restart, and test the way a client would.
+6. **Check that it starts at boot**, or it will break again at the next patch night.
+
+A failed service isn't always the one you are looking for. Old servers collect failures nobody has cared about for years.
+'''
+setup = '''
+systemctl stop wiki 2>/dev/null; systemctl disable -q wiki 2>/dev/null
+rm -rf /etc/wiki /opt/wiki; mkdir -p /etc/wiki /opt/wiki
+printf 'WIKI_PORT=8090\n' > /etc/wiki/wiki.env
+printf '[pages]\ntitle = Team wiki\n' > /etc/wiki/pages.conf; chmod 600 /etc/wiki/pages.conf
+cat > /opt/wiki/server.py <<'PY'
+import http.server, os, sys
+print("wiki starting", flush=True)
+try:
+    open("/etc/wiki/pages.conf").read()
+except OSError as err:
+    sys.exit(f"FATAL cannot read /etc/wiki/pages.conf: {err.strerror}")
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b"Welcome to the team wiki\n")
+    def log_message(self, *args): pass
+http.server.ThreadingHTTPServer(("", int(os.environ["WIKI_PORT"])), Handler).serve_forever()
+PY
+printf '[Unit]\nDescription=Team wiki\n\n[Service]\nUser=www-data\nEnvironmentFile=/etc/wiki/wiki.env\nExecStart=/usr/bin/python3 /opt/wiki/server.py\n\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/wiki.service
+systemctl daemon-reload; systemctl start wiki
+for _ in {1..30}; do systemctl is-failed -q wiki && break; sleep 0.1; done
+'''
+cleanup = "systemctl disable -q --now wiki 2>/dev/null; systemctl reset-failed wiki 2>/dev/null; rm -rf /etc/wiki /opt/wiki /etc/systemd/system/wiki.service; systemctl daemon-reload"
+demo = [
+  { say = "The team wiki on port `8090` is down. First, confirm it the way a user would see it.", run = "curl 127.0.0.1:8090", note = "It could not connect, and it said so at once. That is a refusal: the machine is fine, but nothing is listening on that port.", fails = true },
+  { say = "Is anything listening on that port? List them all.", run = "ss -ltn", note = "No line ends in 8090, so the program isn't running, or it is using another port." },
+  { say = "Has a service on this machine failed? systemd keeps a list.", run = "systemctl --failed", note = "There is the wiki. On a real server you may see several here, so check that you have the right one." },
+  { say = "Print the unit to see what the service runs, as which user, and where its settings are.", run = "systemctl cat wiki", note = "It runs as `www-data` and reads `/etc/wiki/wiki.env`. Remember that user, because it matters in a moment." },
+  { say = "Is this really the service for port 8090? Search its settings for the number.", run = "grep -r 8090 /etc/wiki 2>/dev/null", note = "Yes. Now we know we are looking at the right service.", fails = true },
+  { say = "Now ask the log why it stopped. `-u` picks the service and `-n 5` shows the last five lines.", run = "sudo journalctl -u wiki -n 5", note = "Look for the line the program wrote itself: it cannot read `pages.conf`, permission denied." },
+  { say = "Follow the name in the error. Who may read that file?", run = "ls -l /etc/wiki", note = "Only `root` can read `pages.conf`, and the service runs as `www-data`. That's the root cause." },
+  { say = "Fix that one thing. Mode 644 lets everyone read the file, while only root can change it.", run = "sudo chmod 644 /etc/wiki/pages.conf", note = "No output means it worked. There is no password in this file, so letting others read it is fine." },
+  { say = "Start the service again. `enable --now` does two jobs: start it now, and start it at every boot.", run = "sudo systemctl enable --now wiki" },
+  { say = "Give it a second, then prove it from the user's side.", run = "sleep 1; curl 127.0.0.1:8090", note = "The wiki answers. A service that says it is running isn't proof. A page that loads is." },
+]
+quiz = [
+  { ask = "A client gets a timeout, not a refusal, when it connects to port 443. Where do you look first?", right = "The network path: security group, route and firewall", wrong = ["The log of the web service", "Whether the service starts at boot"], why = "A timeout means nothing answered. If the service were just down, the machine would have refused the connection at once." },
+  { ask = "You ran `sudo systemctl start app` and it works. What could still go wrong tonight, when the server reboots?", right = "The service may not start by itself", wrong = ["The settings go back to their defaults", "The journal gets deleted, so it can't start"], why = "`start` acts now and `enable` acts at boot. You need both." },
+]

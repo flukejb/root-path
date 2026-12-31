@@ -116,3 +116,35 @@ setup = '''pgrep -x loghog >/dev/null || systemd-run -q --expand-environment=no 
 answer = "echo loghog"
 solution = "sudo lsof +L1"
 explain = "The fix is to restart or signal the process, not to delete more files. This is behind most cases where `df` says full and `du` can't find why."
+
+[[lessons]]
+id = "performance"
+title = "Slow servers"
+intro = '''
+- `uptime` shows the load. Compare it with `nproc`.
+- `free -h` shows memory. Look at **available**.
+- `top` shows who is busy: `P` sorts by CPU, `M` by memory, `q` leaves
+- `ps -eo pid,user,rss,comm --sort=-rss | head` lists the biggest users of memory
+- `systemctl status PID` tells you which service a process belongs to
+'''
+[[lessons.exercises]]
+id = "cpu-hog"
+title = "Something is eating the CPU"
+prompt = "Users say this server feels slow. One process is using far more CPU than all the others. What is it called?"
+tools = ["top"]
+hints = ["Run `top`. The busiest process is at the top of the list, and `q` leaves.", "The name is in the last column, COMMAND."]
+setup = '''systemctl stop pdfgen 2>/dev/null; systemctl reset-failed pdfgen 2>/dev/null; mkdir -p /opt/slow; printf '#!/bin/bash\nend=$((SECONDS+900))\nwhile [ $SECONDS -lt $end ]; do :; done\n' > /opt/slow/pdfgen; chmod 755 /opt/slow/pdfgen; systemd-run -q --unit=pdfgen -p Nice=5 /opt/slow/pdfgen; sleep 0.5'''
+accept = ["pdfgen", "pdfgen.service"]
+solution = "top -b -n 1 | head -n 12"
+explain = "Next you would ask whether it should be doing that. A renderer that works hard for a minute is fine. One that has been at it since yesterday is stuck. `ps -o etime -p PID` shows how long it has been running."
+
+[[lessons.exercises]]
+id = "mem-hog"
+title = "Something is eating the memory"
+prompt = "Now memory is the complaint. Which **process** holds the most? Give its name."
+tools = ["top", "ps aux --sort=-rss | head"]
+hints = ["In `top`, press `M` (a capital M) to sort by memory.", "`ps aux --sort=-rss | head -n 3` puts the largest first."]
+setup = '''systemctl stop pdfgen session-store 2>/dev/null; systemctl reset-failed session-store 2>/dev/null; mkdir -p /opt/slow; printf '#!/usr/bin/python3\nimport time\nkeep = bytearray(120_000_000)\ntime.sleep(3600)\n' > /opt/slow/session-store; chmod 755 /opt/slow/session-store; systemd-run -q --unit=session-store /opt/slow/session-store; sleep 1'''
+accept = ["session-store", "session-store.service", "/opt/slow/session-store"]
+solution = "ps -eo pid,rss,comm --sort=-rss | head -n 3"
+explain = "If it only ever grows, it has a **leak**. A memory limit in its unit, `MemoryMax=`, then protects everything else on the server until somebody fixes it."

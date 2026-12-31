@@ -1,6 +1,6 @@
 # RootPath
 
-Learn Linux in the browser. The task is on the left and a real shell is on the right. It starts with sizing up an unknown server and ends with kernel settings, firewalls and broken servers to repair: 13 levels, 117 exercises.
+Learn Linux in the browser. The task is on the left and a real shell is on the right. It starts with the prompt and first files, and ends with kernel settings, firewalls and broken servers to repair: 13 levels, 42 lessons, 123 exercises. Each lesson teaches the commands before its exercises need them. See [Writing lessons](docs/writing-lessons.md).
 
 ## Run it on the laptop
 

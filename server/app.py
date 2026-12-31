@@ -45,10 +45,10 @@ class App:
         data_dir.mkdir(parents=True, exist_ok=True)
         self.levels = course.load()
         self.exercises = course.index(self.levels)
-        self.lessons = {ls["id"] for lv in self.levels for ls in lv["lessons"]}
+        self.lessons = {ls["id"]: ls for lv in self.levels for ls in lv["lessons"]}
         self.store = Store(data_dir / "progress.db")
         self.lab = Lab()
-        self.active = None  # exercise the machine is currently set up for
+        self.active = None  # exercise or lesson the machine is currently set up for
         self.work = asyncio.Lock()  # setup and checks never overlap
 
     def build(self):
@@ -56,7 +56,8 @@ class App:
         app.add_routes([
             web.get("/", self.page), web.get("/api/course", self.course),
             web.get("/api/lab", self.lab_status), web.post("/api/lab/reset", self.lab_reset),
-            web.post("/api/open", self.open), web.post("/api/check", self.check),
+            web.post("/api/open", self.open), web.post("/api/lesson", self.lesson),
+            web.post("/api/check", self.check),
             web.post("/api/save", self.save), web.post("/api/reveal", self.reveal),
             web.post("/api/progress/clear", self.clear),
             web.get("/ws/term", self.term), web.static("/web", config.WEB_DIR),
@@ -115,8 +116,33 @@ class App:
         async with self.work:
             await self.lab.ensure()
             if self.active != ex["id"] or data.get("restart"):
-                await checker.prepare(self.lab, ex)
-                self.active = ex["id"]
+                await self.set_up(ex["id"], ex)
+        return web.json_response({"ok": True})
+
+    async def set_up(self, name, item):
+        """Give the machine to an exercise or a lesson. What a lesson's demo left behind goes away first."""
+        self.active = None
+        # The machine itself remembers the lesson, so this still works after a restart of the server.
+        cleanup = "".join(f"{ls['id']}) {ls['learn']['cleanup']}\n;;\n" for ls in self.lessons.values() if ls.get("learn", {}).get("cleanup"))
+        before = f'case "$(cat /var/lib/lab/lesson)" in\n{cleanup}esac' if cleanup else ":"
+        await checker.prepare(self.lab, {
+            "setup": f"( {before}\n) >/dev/null 2>&1 </dev/null\necho '{name.removeprefix('lesson:')}' > /var/lib/lab/lesson\n" + item.get("setup", "")})
+        self.active = name
+
+    async def lesson(self, request):
+        """Opening a lesson, finishing it, or preparing the machine so its demo can be typed along."""
+        data = await self.body(request)
+        lesson = self.lessons.get(data.get("id"))
+        if not lesson or "learn" not in lesson:
+            raise web.HTTPNotFound(text="No such lesson.")
+        if data.get("read"):
+            self.store.read(lesson["id"])
+        elif data.get("practise"):
+            async with self.work:
+                await self.lab.ensure()
+                await self.set_up(f"lesson:{lesson['id']}", lesson["learn"])
+        else:
+            self.store.set("position", lesson["exercises"][0]["id"])
         return web.json_response({"ok": True})
 
     async def check(self, request):
@@ -128,8 +154,7 @@ class App:
         async with self.work:
             await self.lab.ensure()
             if self.active != ex["id"]:
-                await checker.prepare(self.lab, ex)
-                self.active = ex["id"]
+                await self.set_up(ex["id"], ex)
             passed, message, goals = await checker.check(self.lab, ex, answer)
         if passed:
             self.store.complete(ex["id"])

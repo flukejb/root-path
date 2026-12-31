@@ -1,0 +1,180 @@
+[talking]
+title = "What the kernel does, and how to ask it"
+commands = [
+  { use = "uname -r", does = "prints the version of the running kernel" },
+  { use = "grep MemTotal /proc/meminfo", does = "reads a fact straight from the kernel" },
+  { use = "strace -e trace=openat COMMAND", does = "shows which files a program opens" },
+  { use = "strace -c COMMAND", does = "counts its system calls" },
+  { use = "journalctl -k", does = "shows the kernel's own messages" },
+]
+objectives = [
+  { text = "Say which kernel is running, and why containers don't have their own", by = ["uname-r"] },
+  { text = "Read kernel facts straight from `/proc`", by = ["meminfo"] },
+  { text = "Watch which system calls a program makes", by = ["strace-open"] },
+]
+text = '''
+Everything so far ran in **user space**. Below it is the kernel, the only part that touches the hardware. It shares out CPU time, memory, disks and network, and keeps programs apart.
+
+## System calls
+
+A program can't open a file by itself. It asks the kernel with a **system call**, and the kernel checks whether it may. There are a few hundred of these calls, and nearly everything comes down to a handful: `openat`, `read`, `write`, `execve` to start a program, `connect` to reach a network.
+
+`strace` shows them as they happen. When a program fails with a useless message, this tells you the truth. Look near the end for calls that returned `-1`:
+
+- `ENOENT`: it looked for a file that isn't there, and the path is right in the line
+- `EACCES`: permission denied
+- `ECONNREFUSED`: nothing is listening where it tried to connect
+
+`strace` slows the program down, so take care on a busy production service.
+
+## The kernel's files
+
+- `/proc` has processes and settings: `/proc/meminfo`, `/proc/cpuinfo`, `/proc/loadavg`
+- `/sys` has devices and drivers
+
+They look like files, but the kernel writes the contents the moment you read them.
+
+## From power-on to login
+
+1. **Firmware** (UEFI) finds the boot loader
+2. **GRUB** loads the kernel and a small starter filesystem, the **initramfs**
+3. The kernel starts, finds the disks and mounts the root filesystem
+4. It starts PID 1, **systemd**, which starts the rest
+
+When a server doesn't come up, find out how far it got. On AWS, the serial console and the system log in the EC2 console show you steps 2 to 4. The usual causes are a bad line in `/etc/fstab`, a full disk, or a new kernel. For that last one, GRUB can start the previous kernel.
+
+`journalctl -k` shows the kernel's own messages: disk errors, killed processes, network cards going up and down.
+'''
+setup = '''cat > /usr/local/bin/weather <<'S'
+#!/bin/bash
+if ! { read -r city < /etc/weather/city.conf; } 2>/dev/null; then echo "weather: something went wrong"; exit 1; fi
+echo "Sunny in $city"
+S
+chmod 755 /usr/local/bin/weather; rm -rf /etc/weather'''
+cleanup = "rm -rf /usr/local/bin/weather /etc/weather"
+demo = [
+  { say = "Which kernel is this?", run = "uname -r", note = "This machine is a container, so this is the kernel of the computer it runs on." },
+  { say = "Its load, straight from the kernel. This is where `uptime` gets its numbers.", run = "cat /proc/loadavg" },
+  { say = "Now a program with a useless error message.", run = "weather", note = "Something went wrong. But what?", fails = true },
+  { say = "Watch the files it tries to open, and keep only the failures.", run = "strace -f -e trace=openat weather 2>&1 | grep ENOENT | tail -n 1", note = "Programs try many files that may not exist, so the last failure is the interesting one. It wants `/etc/weather/city.conf`, which isn't there. The program knew, but didn't tell us." },
+  { say = "Give it what it needs.", run = "sudo mkdir /etc/weather; echo Milwaukee | sudo tee /etc/weather/city.conf; weather" },
+  { say = "For an overview, `-c` counts the calls.", run = "strace -c ls / 2>&1 >/dev/null | head -n 8", note = "Even a simple `ls` asks the kernel for things dozens of times." },
+]
+quiz = [
+  { ask = "Can you upgrade the kernel of a container by installing a kernel package in it?", right = "No, it uses the kernel of the host", wrong = ["Yes, after restarting the container", "Yes, if it runs as root"], why = "Containers share the host's kernel. To change it, update and reboot the host." },
+]
+
+[tuning]
+title = "Kernel settings and modules"
+commands = [
+  { use = "sysctl NAME", does = "reads a kernel setting" },
+  { use = "sudo sysctl -w NAME=VALUE", does = "changes it until the next reboot" },
+  { use = "sudo sysctl -p FILE", does = "loads settings from a file in `/etc/sysctl.d`" },
+  { use = "lsmod", does = "lists loaded kernel modules" },
+]
+objectives = [
+  { text = "Change a kernel setting while the system is running", by = ["sysctl-write"] },
+  { text = "Make a setting permanent, and load it safely", by = ["sysctl-persist"] },
+]
+text = '''
+The kernel has over a thousand settings you can change while it runs. The defaults are good, so change one only when you know which problem it solves.
+
+## Reading and writing
+
+A dotted name is a path below `/proc/sys`. So `net.ipv4.ip_forward` is `/proc/sys/net/ipv4/ip_forward`.
+
+- `sysctl NAME` reads it
+- `sudo sysctl -w NAME=VALUE` sets it until the next reboot
+- a line in `/etc/sysctl.d/90-something.conf` keeps it
+- `sudo sysctl --system` loads all those files, in order of name
+
+Test with `-w` first, and write the file once you know that it helps. If it goes wrong, a reboot takes you back.
+
+## The ones you will meet
+
+- `net.ipv4.ip_forward` lets the machine pass packets on. Routers, VPN servers, NAT instances and Kubernetes nodes need it.
+- `vm.swappiness` says how readily memory is moved to swap. Databases often want a low value.
+- `net.core.somaxconn` limits how many new connections can wait to be accepted
+- `fs.inotify.max_user_watches` is behind many confusing "no space left on device" errors in development tools
+- `vm.max_map_count` has to be raised for Elasticsearch and OpenSearch
+
+## Limits aren't sysctls
+
+"Too many open files" is normally a limit of the **process**. See it in `/proc/PID/limits`, and raise it for a service with `LimitNOFILE=` in its unit. `/etc/security/limits.conf` applies only to people who log in, not to services.
+
+## Modules
+
+Drivers and optional features are **modules**, loaded when they are needed. `lsmod` lists them, `modprobe NAME` loads one, and `modinfo NAME` describes it. To load one at every boot, put its name in a file in `/etc/modules-load.d`.
+'''
+setup = "/usr/local/sbin/lab-net-up; rm -f /etc/sysctl.d/80-demo.conf; sysctl -qw net.ipv4.ip_default_ttl=64"
+cleanup = "rm -f /etc/sysctl.d/80-demo.conf; sysctl -qw net.ipv4.ip_default_ttl=64"
+demo = [
+  { say = "Read a setting: how many hops a packet may take before it is dropped.", run = "sysctl net.ipv4.ip_default_ttl" },
+  { say = "It's also a file. The dots become slashes.", run = "cat /proc/sys/net/ipv4/ip_default_ttl" },
+  { say = "Change it for now. Nothing is saved, so a reboot would undo it.", run = "sudo sysctl -w net.ipv4.ip_default_ttl=100" },
+  { say = "Can you see the effect? A ping to ourselves shows the TTL.", run = "ping -c 1 127.0.0.1 | grep ttl", note = "`ttl=100`. Always check that a setting does what you expect." },
+  { say = "To keep it, write it to a file with a name that says why it's there.", run = "echo 'net.ipv4.ip_default_ttl = 100' | sudo tee /etc/sysctl.d/80-demo.conf; sudo sysctl -p /etc/sysctl.d/80-demo.conf" },
+  { say = "Limits for one process are somewhere else. How many files may this shell have open?", run = "grep 'open files' /proc/$$/limits", note = "The first number is the soft limit, which is in force. The second is how far the process may raise it." },
+]
+quiz = [
+  { ask = "A service logs \"Too many open files\". You raised the limit in `/etc/security/limits.conf`, but nothing changed. Why?", right = "Services ignore that file. Use `LimitNOFILE=` in the unit", wrong = ["The kernel needs a rebuild", "You have to delete files first"], why = "That file is read at login, and services don't log in. Check `/proc/PID/limits` to see what is really in force." },
+]
+
+[containers]
+title = "What a container is made of"
+commands = [
+  { use = "sudo unshare --uts COMMAND", does = "runs something with its own hostname" },
+  { use = "sudo unshare --net COMMAND", does = "runs something with its own, empty network" },
+  { use = "ip link", does = "lists network interfaces" },
+  { use = "lsns", does = "lists namespaces" },
+  { use = "sudo setcap 'cap_net_bind_service=+ep' FILE", does = "lets a program use ports below 1024 without root" },
+  { use = "getcap FILE", does = "shows which capabilities a file has" },
+  { use = "sudo systemd-run --unit=NAME -p MemoryMax=50M COMMAND", does = "runs a service with a memory limit" },
+]
+objectives = [
+  { text = "Give a process its own view of the system", by = ["unshare-uts", "netns-look"] },
+  { text = "Give a program one piece of root's power", by = ["setcap-port"] },
+  { text = "Limit how much memory a process may use", by = ["cgroup-limit"] },
+]
+text = '''
+Docker, Podman and Kubernetes look like magic until you see the parts. The kernel has no such thing as a container. It has features that, used together, make a process believe it's alone.
+
+## Namespaces: what it can see
+
+Each kind hides one part of the system:
+
+- **pid**: its own process numbers, starting at 1
+- **net**: its own interfaces, routes and firewall
+- **mnt**: its own mounts, and with that its own files
+- **uts**: its own hostname
+- **user**: its own user numbers, so root inside can be nobody outside
+
+`lsns` lists them. `nsenter` enters one, which is how you debug a container that has no tools in it: `sudo nsenter -t PID -n ss -tlnp` uses the host's `ss` in the container's network.
+
+## cgroups: what it can use
+
+A **cgroup** puts limits on a group of processes: memory, CPU, number of processes. Go over the memory limit and the kernel kills something in the group. That is `OOMKilled` in Kubernetes. Go over the CPU limit and you are slowed down, not killed. An application that is slow for no visible reason may simply be **throttled**.
+
+systemd uses cgroups for every service, so `MemoryMax=` and `CPUQuota=` work without any container.
+
+## Capabilities: what it may do
+
+Root's power is cut into about forty pieces. `cap_net_bind_service` allows ports below 1024, and `cap_net_admin` allows changing the network. `cap_sys_admin` allows so much that it's nearly root. Give a service only what it needs, with `AmbientCapabilities=` in its unit or `setcap` on the file.
+
+## So what is an image?
+
+A packed folder tree and some settings. Starting it means unpacking the tree, creating the namespaces, setting the limits, and running one program. Since all containers share one kernel, a hole in the kernel concerns all of them. That's the main difference from a virtual machine.
+'''
+setup = "systemctl stop boxed 2>/dev/null; systemctl reset-failed boxed 2>/dev/null; true"
+cleanup = "systemctl stop boxed; systemctl reset-failed boxed"
+demo = [
+  { say = "Start a shell command in its own process and mount namespaces. What does it see?", run = "sudo unshare --pid --fork --mount-proc ps aux", note = "Only itself, as PID 1. The other processes are still running, but it can't see them." },
+  { say = "Combine a few: its own hostname, its own network.", run = "sudo unshare --uts --net bash -c 'hostname box; hostname; ip -br link'", note = "Another name, and a network with nothing but a loopback that is down. That's the start of a container." },
+  { say = "Nothing changed outside.", run = "hostname" },
+  { say = "Which namespaces is your shell in? Each has a number.", run = "lsns -p $$ -o NS,TYPE", note = "Two processes with the same number share that view." },
+  { say = "Next, limits. Run a service that may use 40 MB at most, and check that the limit is set.", run = "sudo systemd-run --unit=boxed -p MemoryMax=40M sleep 300; systemctl show boxed -p MemoryMax", note = "In bytes: 41943040. Try to use more and the kernel ends the process." },
+  { say = "Last, capabilities. What may an ordinary user do beyond the basics?", run = "grep CapEff /proc/$$/status; sudo grep CapEff /proc/self/status", note = "All zeros for you, and a long list of bits for root. Each bit is one permission." },
+]
+quiz = [
+  { ask = "A pod is `OOMKilled` while its node has plenty of free memory. How is that possible?", right = "It went over its own memory limit, which its cgroup enforces", wrong = ["The node was wrong about its free memory", "Its namespace ran out of space"], why = "The limit counts for the group and not for the machine. Raise it, or find out why the program needs so much." },
+]
