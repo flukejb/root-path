@@ -1,6 +1,7 @@
 id = "services"
 title = "Packages and services"
 summary = "Install software, keep it running with systemd, and read its logs."
+track = "Running a server"
 
 [[lessons]]
 id = "packages"

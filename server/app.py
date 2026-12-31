@@ -130,13 +130,13 @@ class App:
             if self.active != ex["id"]:
                 await checker.prepare(self.lab, ex)
                 self.active = ex["id"]
-            passed, message = await checker.check(self.lab, ex, answer)
+            passed, message, goals = await checker.check(self.lab, ex, answer)
         if passed:
             self.store.complete(ex["id"])
         elif data.get("manual"):
             self.store.attempt(ex["id"])
         return web.json_response(
-            {"passed": passed, "message": message, "explain": ex["explain"].strip() if passed else None})
+            {"passed": passed, "message": message, "goals": goals, "explain": ex["explain"].strip() if passed else None})
 
     async def save(self, request):
         data = await self.body(request)

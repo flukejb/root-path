@@ -32,27 +32,35 @@ def normal(text):
 
 
 async def check(lab, ex, answer=None):
-    """Return (passed, message)."""
+    """Return (passed, message, goals), where goals says which objectives are met."""
+    goals = ex.get("goals", [])
     if wants_answer(ex) and not (answer or "").strip():
-        return False, "Type your answer in the box first."
+        return False, "Type your answer in the box first.", []
     body = (
         "cat /var/lib/lab/history\n"
         f"printf '{MARK.encode('unicode_escape').decode()}'\n"
-        f"( {ex.get('answer', ':')}\n) 2>/dev/null\n"
+        f"( {ex.get('answer', ':')}\n) 2>/dev/null </dev/null\n"
         f"printf '{MARK.encode('unicode_escape').decode()}'\n"
-        f"( {ex.get('check', ':')}\n) 2>/dev/null\n"
+        f"( {ex.get('check', ':')}\n) 2>/dev/null </dev/null\nrc=$?\n"
+        f"printf '{MARK.encode('unicode_escape').decode()}'\n"
+        + "".join(f"( {goal['check']}\n) >/dev/null 2>&1 </dev/null; echo $?\n" for goal in goals)
+        + "exit $rc\n"
     )
     code, out, err = await lab.script(body)
     parts = out.split(MARK)
-    if len(parts) != 3:
+    if len(parts) != 4:
         raise LabError(f"The check did not run: {(err or out).strip()[-300:]}")
-    history, expected, message = parts
+    history, expected, message, results = parts
+    met = [status == "0" for status in results.split()]
     if wants_answer(ex):
         good = [normal(a) for a in ex.get("accept", []) + expected.splitlines() if a.strip()]
         if normal(answer) not in good:
-            return False, "That's not the answer the machine gives. Look again and retry."
+            return False, "That's not the answer the machine gives. Look again and retry.", met
     if "ran" in ex and not matched(ex, history):
-        return False, message.strip() or "The command this exercise asks for hasn't been run successfully yet."
+        return False, message.strip() or "The command this exercise asks for hasn't been run successfully yet.", met
     if code:
-        return False, message.strip() or "The machine isn't in the state this exercise asks for yet."
-    return True, ""
+        return False, message.strip() or "The machine isn't in the state this exercise asks for yet.", met
+    if not all(met):
+        left = met.count(False)
+        return False, f"{left} of {len(met)} objectives still to do.", met
+    return True, "", met

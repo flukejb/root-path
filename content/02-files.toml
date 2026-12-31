@@ -1,83 +1,100 @@
 id = "files"
 title = "Files and folders"
-summary = "Create, copy, move, link and safely delete things."
+summary = "Build folder trees, take backups you can trust, clean up safely, and switch releases with links."
+track = "Shell essentials"
 
 [[lessons]]
 id = "creating"
-title = "Creating"
+title = "Building and backing up"
 intro = '''
-`mkdir` makes folders and `touch` makes empty files. `mkdir -p` makes the whole path at once and does not complain if part of it exists.
+- `mkdir -p a/b/c` makes a whole path at once and doesn't complain if part of it exists
+- `touch file` makes an empty file
+- `cp from to` copies, `-r` includes folders. `cp -a` copies folders **and** keeps times, permissions and links.
+- `mv from to` moves, and is also how you rename
+
+The shell expands braces before the command starts, so `echo {a,b}/{1,2}` prints four words. Use `echo` to preview.
 '''
 [[lessons.exercises]]
-id = "mkdir-nested"
-title = "Make a nested folder"
-prompt = "Create `~/projects/site/css` with a single command. None of those folders exist yet."
-hints = ["Plain `mkdir` refuses, because the parent is missing. Which option creates parents?", "`mkdir -p ~/projects/site/css`"]
-setup = "rm -rf $H/projects"
-check = "[ -d $H/projects/site/css ]"
-solution = "mkdir -p ~/projects/site/css"
-explain = "`-p` stands for parents. Scripts use it all the time because running it twice is harmless."
+id = "env-tree"
+title = "Three environments, one command"
+prompt = "Set up the folders for a new service called `shop`. Every environment needs the same layout. Brace expansion does each step in a single command."
+hints = ["`echo ~/shop/{dev,qa}/{config,logs}` previews what the shell makes of the braces.", "`mkdir -p ~/shop/{dev,qa,prod}/{config,logs}`", "`touch ~/shop/{dev,qa,prod}/config/app.env`"]
+setup = "rm -rf $H/shop"
+goals = [
+  { text = "`~/shop` holds `dev`, `qa` and `prod`, and nothing else", check = '[ "$(ls $H/shop | xargs)" = "dev prod qa" ]' },
+  { text = "Each of them has a `config` and a `logs` folder", check = 'for e in dev qa prod; do [ -d $H/shop/$e/config ] && [ -d $H/shop/$e/logs ] || exit 1; done' },
+  { text = "Each `config` folder has an empty file called `app.env`", check = 'for e in dev qa prod; do f=$H/shop/$e/config/app.env; [ -f $f ] && [ ! -s $f ] || exit 1; done' },
+]
+solution = "mkdir -p ~/shop/{dev,qa,prod}/{config,logs}\ntouch ~/shop/{dev,qa,prod}/config/app.env"
+explain = "The shell expands the braces before `mkdir` starts, so `mkdir` just sees six paths. `-p` also makes the command safe to run twice, which is why scripts use it."
 
 [[lessons.exercises]]
-id = "touch-many"
-title = "Many files at once"
-prompt = "Create twelve empty files, `~/months/01.txt` to `~/months/12.txt`. The folder exists. Try the shell's brace expansion: `{01..12}`."
-hints = ["`echo {01..12}` shows you what the shell expands it to.", "`touch ~/months/{01..12}.txt`"]
-setup = "rm -rf $H/months; mkdir $H/months; chown student: $H/months"
-check = '[ "$(ls $H/months)" = "$(printf "%s.txt\n" {01..12})" ]'
-solution = "touch ~/months/{01..12}.txt"
-explain = "The shell expands the braces before `touch` even starts. `touch` just sees twelve names."
+id = "faithful-copy"
+title = "A backup you can restore from"
+prompt = "You are about to change `~/app`. Copy the whole folder to `~/app.bak` first, so that you could put it back and nobody would notice the difference."
+hints = ["`cp -r` copies the contents, but the times are new.", "`cp` has one option that means archive. Look for it in `cp --help`.", "`cp -a ~/app ~/app.bak`. If `~/app.bak` already exists, remove it first, or the copy lands inside it."]
+setup = '''rm -rf $H/app $H/app.bak; mkdir -p $H/app/conf.d; cd $H/app; echo port=8080 > conf.d/app.conf; echo token=abc > conf.d/secret.conf; chmod 600 conf.d/secret.conf; ln -s conf.d/app.conf active.conf; touch -d 2024-01-15 conf.d/app.conf conf.d/secret.conf; chown -hR student: .'''
+goals = [
+  { text = "Every file is in `~/app.bak`, with the same contents", check = '[ -f $H/app/conf.d/app.conf ] && diff -r $H/app $H/app.bak' },
+  { text = "The copies keep their original dates", check = 'for f in app secret; do [ "$(stat -c %Y $H/app/conf.d/$f.conf)" = "$(stat -c %Y $H/app.bak/conf.d/$f.conf)" ] || exit 1; done' },
+  { text = "Permissions are the same, and `active.conf` is still a link", check = '[ "$(stat -c %a $H/app.bak/conf.d/secret.conf)" = 600 ] && [ -L $H/app.bak/active.conf ]' },
+]
+solution = "cp -a ~/app ~/app.bak"
+explain = "A plain `cp -r` gives every file today's date. `-a` keeps what matters: times, modes, links, and also owners when you run it as root."
+
+[[lessons.exercises]]
+id = "rotate-by-hand"
+title = "Rotate a log by hand"
+prompt = "`~/logs/app.log` has grown too big. Keep the history and start an empty log. The order of your commands matters, because `mv` overwrites without asking."
+hints = ["Start with the oldest file: move `app.log.1` out of the way first.", "`mv ~/logs/app.log.1 ~/logs/app.log.2`, then `mv ~/logs/app.log ~/logs/app.log.1`", "`touch ~/logs/app.log` makes the new one."]
+setup = '''rm -rf $H/logs; mkdir $H/logs; echo "older entries" > $H/logs/app.log.1; echo "current entries" > $H/logs/app.log; chown -R student: $H/logs'''
+goals = [
+  { text = "The old `app.log.1` is now `app.log.2`", check = 'grep -qx "older entries" $H/logs/app.log.2' },
+  { text = "The old `app.log` is now `app.log.1`", check = 'grep -qx "current entries" $H/logs/app.log.1' },
+  { text = "There is a new, empty `app.log`", check = '[ -f $H/logs/app.log ] && [ ! -s $H/logs/app.log ]' },
+]
+solution = "mv ~/logs/app.log.1 ~/logs/app.log.2\nmv ~/logs/app.log ~/logs/app.log.1\ntouch ~/logs/app.log"
+explain = "This is what `logrotate` does every night. A running program keeps writing to the file it already opened, even after the rename, so real rotation also tells the program to reopen its log."
 
 [[lessons]]
 id = "copy-move"
-title = "Copy, move, delete"
+title = "Deleting without regret"
 intro = '''
-- `cp from to` copies. Add `-r` for folders.
-- `mv from to` moves, and is also how you rename.
-- `rm file` deletes. Add `-r` for folders.
+There is no recycle bin. `rm` is final, so run the same pattern through `ls` first.
 
-There is no recycle bin. `rm` is final, so check with `ls` first when you use a pattern.
+- `*` matches any characters, including none
+- `?` matches exactly one character
+- `[0-9]` matches one character from a set
+- `rm -r` deletes a folder and everything in it
+
+Spaces separate arguments, so quote names that contain them.
 '''
 [[lessons.exercises]]
-id = "cp-backup"
-title = "Take a backup first"
-prompt = "Before editing a config file, copy it. Copy `~/app/app.conf` to `~/app/app.conf.bak`, keeping its original timestamp."
-hints = ["`cp -p` preserves mode, ownership and time.", "`cp -p ~/app/app.conf ~/app/app.conf.bak`"]
-setup = '''rm -rf $H/app; mkdir $H/app; echo port=8080 > $H/app/app.conf; touch -d 2024-01-15 $H/app/app.conf; chown -R student: $H/app'''
-check = '''cd $H/app; [ -f app.conf ] && cmp -s app.conf app.conf.bak || { echo "app.conf.bak is missing or different."; exit 1; }
-[ "$(stat -c %Y app.conf)" = "$(stat -c %Y app.conf.bak)" ] || { echo "The copy is there, but it has a new timestamp."; exit 1; }'''
-solution = "cp -p ~/app/app.conf ~/app/app.conf.bak"
-explain = "`cp -a` goes further: it is recursive and keeps everything it can. Use it to copy whole folders faithfully."
+id = "glob-exact"
+title = "Delete nine, keep the rest"
+prompt = "`~/dumps` holds `core.1` to `core.24`. The single-digit ones, `core.1` to `core.9`, are safe to delete. Remove those with one pattern and keep everything else."
+hints = ["`core.*` matches too much. You want exactly one character after the dot.", "`ls ~/dumps/core.?` shows what would go."]
+setup = '''rm -rf $H/dumps; mkdir $H/dumps; cd $H/dumps; touch core.{1..24} core.txt cores.md; chown -R student: .'''
+goals = [
+  { text = "`core.1` to `core.9` are gone", check = 'cd $H/dumps && for i in {1..9}; do [ ! -e core.$i ] || exit 1; done' },
+  { text = "All the other files are still there", check = 'cd $H/dumps && for i in {10..24} txt; do [ -e core.$i ] || exit 1; done; [ -e cores.md ]' },
+]
+solution = "ls ~/dumps/core.?\nrm ~/dumps/core.?"
+explain = "The shell turns the pattern into file names before `rm` runs, so `ls` with the same pattern is an exact preview. A stray space, as in `rm * .tmp`, deletes everything in the folder."
 
 [[lessons.exercises]]
-id = "mv-rename"
-title = "Rename and move"
-prompt = "Move `~/inbox/reprot.txt` into `~/archive/` and fix the spelling to `report.txt`, in one command."
-hints = ["The destination can include the new file name.", "`mv ~/inbox/reprot.txt ~/archive/report.txt`"]
-setup = '''rm -rf $H/inbox $H/archive; mkdir $H/inbox $H/archive; echo Q3 numbers > $H/inbox/reprot.txt; chown -R student: $H/inbox $H/archive'''
-check = '''[ ! -e $H/inbox/reprot.txt ] && grep -q Q3 $H/archive/report.txt'''
-solution = "mv ~/inbox/reprot.txt ~/archive/report.txt"
-explain = "On the same filesystem, `mv` only changes the name, so moving a 100 GB file is instant. Across filesystems it has to copy and delete."
-
-[[lessons.exercises]]
-id = "rm-pattern"
-title = "Delete by pattern"
-prompt = "Delete every `.tmp` file in `~/work`, and leave the other files alone. Preview the pattern with `ls` before you delete."
-hints = ["`*` matches any characters.", "`ls ~/work/*.tmp` and then `rm ~/work/*.tmp`"]
-setup = '''rm -rf $H/work; mkdir $H/work; cd $H/work; touch a.tmp b.tmp c.tmp notes.txt tmp.md; chown -R student: .'''
-check = '''cd $H/work; [ "$(ls | xargs)" = "notes.txt tmp.md" ]'''
-solution = "ls ~/work/*.tmp\nrm ~/work/*.tmp"
-explain = "A stray space changes everything: `rm * .tmp` deletes every file, then looks for one called `.tmp`. That is why you preview."
-
-[[lessons.exercises]]
-id = "awkward-names"
-title = "Awkward names"
-prompt = "Delete the file called `old notes.txt` in `~/odd`. Keep the files `old` and `notes.txt`."
-hints = ["A space separates arguments unless you quote it.", '''`rm "$HOME/odd/old notes.txt"`, or `rm ~/odd/"old notes.txt"`''']
-setup = '''rm -rf $H/odd; mkdir $H/odd; cd $H/odd; touch old notes.txt "old notes.txt"; chown -R student: .'''
-check = '''cd $H/odd; [ -e old ] && [ -e notes.txt ] && [ ! -e "old notes.txt" ]'''
-solution = 'rm ~/odd/"old notes.txt"'
-explain = "Quote anything that might contain a space. In scripts, that means writing `\"$file\"` and never bare `$file`."
+id = "hostile-names"
+title = "Files that fight back"
+prompt = "A broken script left two badly named files in `~/odd`. Get rid of both, and touch nothing else."
+hints = ["Quote a name with a space: `\"old notes.txt\"`.", "`rm` thinks `-rf` is an option. Give it a path that doesn't start with a dash.", "`rm ~/odd/-rf ~/odd/\"old notes.txt\"`"]
+setup = '''rm -rf $H/odd; mkdir $H/odd; cd $H/odd; touch old notes.txt "old notes.txt" ./-rf; chown -R student: .'''
+goals = [
+  { text = "The file called `-rf` is gone", check = '[ -d $H/odd ] && [ ! -e $H/odd/-rf ]' },
+  { text = "The file called `old notes.txt` is gone", check = '[ -d $H/odd ] && [ ! -e "$H/odd/old notes.txt" ]' },
+  { text = "`old` and `notes.txt` are still there", check = '[ -e $H/odd/old ] && [ -e $H/odd/notes.txt ]' },
+]
+solution = 'rm ~/odd/-rf ~/odd/"old notes.txt"'
+explain = "`rm -- -rf` works too: `--` means no more options. In scripts, always write `\"$file\"` with quotes, because some day a name will have a space in it."
 
 [[lessons]]
 id = "links"
@@ -89,22 +106,24 @@ A file's name is only a pointer to an **inode**, the record that holds its data 
 - A **hard link** (`ln target name`) is a second name for the same inode. Neither name is more real than the other.
 '''
 [[lessons.exercises]]
-id = "symlink-release"
-title = "Point to the current release"
-prompt = "Create a symbolic link `~/deploy/current` that points to `~/deploy/v2`."
-hints = ["Target first, link name second.", "`ln -s ~/deploy/v2 ~/deploy/current`"]
-setup = '''rm -rf $H/deploy; mkdir -p $H/deploy/v1 $H/deploy/v2; chown -R student: $H/deploy'''
-check = '''[ -L $H/deploy/current ] && [ "$(readlink -f $H/deploy/current)" = $H/deploy/v2 ]'''
-solution = "ln -s ~/deploy/v2 ~/deploy/current"
-explain = "Many deployment tools work this way. Switching versions, or rolling back, only means changing where one link points."
+id = "switch-release"
+title = "Switch the live release"
+prompt = "`~/deploy/current` is a link to `v1`, and the web server serves whatever it points to. Point it at `~/deploy/v2`. Be careful: the obvious command quietly does the wrong thing, because `current` is a link to a **folder**."
+hints = ["`ln -sf` follows the old link and puts a new one inside `v1`. Look there with `ls -l ~/deploy/v1`.", "`-n` tells `ln` to treat the link itself as the thing to replace.", "`ln -sfn ~/deploy/v2 ~/deploy/current`, and `rm ~/deploy/v1/v2` if you made a stray one."]
+setup = '''rm -rf $H/deploy; mkdir -p $H/deploy/v1 $H/deploy/v2; echo one > $H/deploy/v1/index.html; echo two > $H/deploy/v2/index.html; ln -s $H/deploy/v1 $H/deploy/current; chown -hR student: $H/deploy'''
+goals = [
+  { text = "`current` is a link to `v2`", check = '[ -L $H/deploy/current ] && [ "$(readlink -f $H/deploy/current)" = $H/deploy/v2 ]' },
+  { text = "`v1` is untouched, so you can roll back", check = '[ "$(ls $H/deploy/v1)" = index.html ]' },
+]
+solution = "ln -sfn ~/deploy/v2 ~/deploy/current"
+explain = "Many deployment tools work this way, and a rollback is the same command with `v1`. Without `-n` the command reports no error and the old release stays live."
 
 [[lessons.exercises]]
-id = "hardlink-inode"
-title = "Two names, one file"
-prompt = "Create a hard link `~/ledger-copy.txt` to `~/ledger.txt`. Then compare them with `ls -li` and see that the first column, the inode, is the same."
-hints = ["Same command as before, without `-s`.", "`ln ~/ledger.txt ~/ledger-copy.txt`"]
-setup = '''rm -f $H/ledger*.txt; echo balance > $H/ledger.txt; chown student: $H/ledger.txt'''
-ran = '^ls\s+.*-\w*i'
-check = '''[ $H/ledger.txt -ef $H/ledger-copy.txt ] && [ ! -L $H/ledger-copy.txt ] || { echo "ledger-copy.txt is not a hard link to ledger.txt yet."; exit 1; }'''
-solution = "ln ~/ledger.txt ~/ledger-copy.txt\nls -li ~/ledger*"
-explain = "The data is freed only when the last name is removed and no program has the file open. That second part explains a full disk that stays full after you delete a log."
+id = "find-twin"
+title = "The file with a second name"
+prompt = "`~/ledger.txt` is supposed to be confidential, but `ls -l` shows a link count of 2, so the same file has another name. It is somewhere below `~/vault`. What is the full path?"
+hints = ["`ls -li` shows the inode number, which both names share.", "`find ~/vault -samefile FILE` compares inodes for you.", "`find ~/vault -samefile ~/ledger.txt`"]
+setup = '''rm -rf $H/ledger.txt $H/vault; mkdir -p $H/vault/{2024,2025/{q1,q2},2026}; echo balance > $H/ledger.txt; echo balance > $H/vault/2024/ledger.txt; echo balance > $H/vault/2026/ledger-old.txt; ln $H/ledger.txt $H/vault/2025/q2/notes.bin; chown -R student: $H/vault $H/ledger.txt'''
+answer = "echo $H/vault/2025/q2/notes.bin; echo '~/vault/2025/q2/notes.bin'; echo vault/2025/q2/notes.bin; echo notes.bin"
+solution = "ls -li ~/ledger.txt\nfind ~/vault -samefile ~/ledger.txt"
+explain = "Deleting `~/ledger.txt` would not remove the data, because the other name still points to it. The space is freed only when the last name is gone and no program has the file open."

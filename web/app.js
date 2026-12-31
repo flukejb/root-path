@@ -24,7 +24,7 @@ function inline(text) {
   let last = 0;
   for (const m of text.matchAll(token)) {
     out.push(text.slice(last, m.index));
-    if (m[1] !== undefined) out.push(el("code", {}, m[1]));
+    if (m[1] !== undefined) out.push(el("code", { class: m[1].length < 24 && "short" }, m[1]));
     else if (m[2] !== undefined) out.push(el("strong", {}, ...inline(m[2])));
     else out.push(el("em", {}, m[3]));
     last = m.index + m[0].length;
@@ -92,59 +92,116 @@ async function loadCourse() {
   });
 }
 
-/** Where "Continue" goes: the next unfinished exercise from the last one opened. */
+/** Where "Continue" goes: the next unfinished exercise from the last one opened. Optional lessons are never suggested. */
 function nextUp() {
-  const at = Math.max(0, order.findIndex((ex) => ex.id === progress.position));
-  return order.slice(at).find((ex) => !isDone(ex)) || order.find((ex) => !isDone(ex)) || null;
+  let last = order.find((ex) => ex.id === progress.position);
+  if (last?.lesson.optional) last = last.level.all[0];
+  const at = Math.max(0, order.indexOf(last));
+  const open = (ex) => !isDone(ex) && !ex.lesson.optional;
+  return order.slice(at).find(open) || order.find(open) || null;
 }
+/** The exercise after this one, skipping optional lessons unless you are in one. */
+function after(ex) {
+  return order.slice(order.indexOf(ex) + 1).find((e) => !e.lesson.optional || e.lesson === ex.lesson) || null;
+}
+const before = (ex) => order.slice(0, order.indexOf(ex)).findLast((e) => !e.lesson.optional || e.lesson === ex.lesson) || null;
+
+const percent = (list) => Math.round((100 * doneIn(list)) / list.length);
+const meter = (list) => el("div", { class: "meter", "aria-hidden": "true" }, el("i", { style: `width:${percent(list)}%` }));
 
 function drawTotal() {
-  const done = doneIn(order);
-  $("total").replaceChildren(
-    el("span", {}, `${done} of ${order.length} done`),
-    el("div", { class: "meter", "aria-hidden": "true" }, el("i", { style: `width:${(100 * done) / order.length}%` })));
+  $("total").replaceChildren(el("span", {}, `${doneIn(order)} of ${order.length} done`), meter(order));
 }
 
-/* ---- Level map ---- */
+/* ---- Course page ---- */
 
-function ground(i, n) {
-  // Light for everyday use, dark from the kernel down. Mid greys are skipped so text stays readable.
-  const split = course.levels.findIndex((l) => l.id === "kernel");
-  if (split < 0 || i < split) {
-    const t = i / Math.max(1, (split < 0 ? n : split) - 1);
-    return `--ground:oklch(${0.95 - 0.17 * t} ${0.012 + 0.03 * t} 255);--ink:#14213a;--tick:#1f4fb0`;
-  }
-  const t = (i - split) / Math.max(1, n - split - 1);
-  return `--ground:oklch(${0.36 - 0.14 * t} ${0.06 - 0.02 * t} 262);--ink:#e9effa;--tick:#f2b33d`;
+const kind = (ex) => (ex.goals.length ? `${ex.goals.length} objectives` : ex.answer ? "Question" : "Task");
+
+function exerciseLink(ex, mark) {
+  return el("a", { href: `#/x/${ex.id}`, class: isDone(ex) && "done", "aria-current": mark === "here" && "page",
+    "aria-label": `${ex.title}${isDone(ex) ? ", done" : ""}` },
+  el("span", { class: "tick", "aria-hidden": "true" }), el("span", { class: "name" }, ex.title),
+  mark === "next" && el("span", { class: "tag" }, "Up next"), mark !== "here" && el("span", { class: "kind" }, kind(ex)));
 }
 
 function drawMap() {
   const next = nextUp();
   const done = doneIn(order);
-  const levels = course.levels.map((level, i) => el("details", { class: "level", open: next?.level === level, style: ground(i, course.levels.length) },
+  const tracks = [...new Set(course.levels.map((l) => l.track))].map((title, i) => {
+    const levels = course.levels.filter((l) => l.track === title);
+    return { title, levels, id: `track-${i + 1}`, all: levels.flatMap((l) => l.all) };
+  });
+  const finished = course.levels.filter((l) => l.all.every((ex) => isDone(ex) || ex.lesson.optional)).length;
+
+  const levelCard = (level) => el("details", { class: "level", open: next?.level === level },
     el("summary", {},
       el("span", { class: "num" }, String(level.n)),
-      el("h2", {}, level.title),
-      el("span", { class: "count" }, `${doneIn(level.all)} of ${level.all.length}`),
-      el("p", { class: "sum" }, level.summary),
-      el("span", { class: "ticks", "aria-hidden": "true" }, level.lessons.flatMap((lesson, li) =>
-        lesson.exercises.map((ex, ei) => el("i", { class: `${isDone(ex) ? "done" : ""} ${li && !ei ? "gap" : ""}` }))))),
-    el("div", { class: "lessons" }, level.lessons.map((lesson) => el("div", {},
-      el("h3", {}, lesson.title),
-      el("ul", {}, lesson.exercises.map((ex) => el("li", {},
-        el("a", { href: `#/x/${ex.id}`, class: isDone(ex) && "done", "aria-label": `${ex.title}${isDone(ex) ? ", done" : ""}` }, el("span", {}, ex.title)))))))))) ;
+      el("div", { class: "about" }, el("h3", {}, level.title), el("p", {}, level.summary)),
+      el("div", { class: "count" }, el("span", {}, `${doneIn(level.all)} of ${level.all.length}`), meter(level.all))),
+    el("div", { class: "lessons" }, level.lessons.map((lesson) => el("section", {},
+      el("h4", {}, lesson.title, lesson.optional && el("span", { class: "tag" }, "Optional")),
+      el("ul", {}, lesson.exercises.map((ex) => el("li", {}, exerciseLink(ex, ex === next && "next"))))))));
+
   $("map").replaceChildren(
-    el("div", { class: "map-side" },
-      el("h1", {}, course.tagline),
-      el("p", {}, "Read the task on the left, type real commands on the right. The machine you practise on is disposable, so you can't break anything that matters."),
-      next ? el("a", { class: "primary", href: `#/x/${next.id}` }, done ? `Continue: ${next.title}` : "Start with the first command")
-        : el("p", {}, "You have finished every exercise."),
-      el("dl", {},
-        el("dt", {}, String(done)), el("dd", {}, `of ${order.length} exercises done`),
-        el("dt", {}, String(course.levels.filter((l) => doneIn(l.all) === l.all.length).length)), el("dd", {}, `of ${course.levels.length} levels finished`)),
-      (done > 0 || progress.position) && el("button", { class: "link", onclick: clearProgress }, "Clear all progress")),
-    el("div", { class: "strata" }, levels));
+    el("div", { class: "hero" }, el("div", { class: "wrap" },
+      el("div", { class: "pitch" },
+        el("h1", {}, course.tagline),
+        el("p", {}, "Real tasks on a real machine. It's disposable, so you can't break anything that matters."),
+        el("dl", {},
+          el("div", {}, el("dt", {}, "Exercises done"), el("dd", {}, String(done), el("small", {}, ` of ${order.length}`))),
+          el("div", {}, el("dt", {}, "Levels finished"), el("dd", {}, String(finished), el("small", {}, ` of ${course.levels.length}`)))),
+        meter(order)),
+      next ? el("section", { class: "resume", "aria-label": "Up next" },
+        el("p", { class: "where" }, `Level ${next.level.n}: ${next.level.title}`),
+        el("h2", {}, next.title),
+        el("div", { class: "taste" }, markdown(next.prompt)),
+        el("a", { class: "primary", href: `#/x/${next.id}` }, done || progress.position ? "Resume" : "Start the course"),
+        el("span", { class: "kind" }, kind(next)))
+        : el("section", { class: "resume" }, el("h2", {}, "You have finished every exercise."), el("p", {}, "Open any of them again to practise.")))),
+    el("div", { class: "wrap body" },
+      el("div", { class: "course" }, tracks.map((track) => el("section", { id: track.id, class: "track" },
+        el("h2", {}, track.title), track.levels.map(levelCard)))),
+      el("aside", {},
+        el("h2", {}, "Your progress"),
+        el("ul", {}, tracks.map((track) => el("li", {},
+          el("button", { onclick: () => $(track.id).scrollIntoView({ behavior: calm() ? "auto" : "smooth" }) },
+            el("span", {}, track.title), el("span", { class: "pct" }, `${percent(track.all)}%`), meter(track.all))))),
+        el("p", {}, "Everything saves by itself: finished exercises, answers and notes."),
+        (done > 0 || progress.position) && el("button", { class: "link", onclick: clearProgress }, "Clear all progress"))));
 }
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---- Outline beside an exercise ---- */
+
+function drawOutline() {
+  const { level } = current.ex;
+  const at = course.levels.indexOf(level);
+  const jump = (other, label) => other && el("a", { class: "jump", href: `#/x/${(other.all.find((ex) => !isDone(ex) && !ex.lesson.optional) || other.all[0]).id}` },
+    el("small", {}, label), other.title);
+  $("outline").replaceChildren(
+    el("div", { class: "outline-head" }, el("p", {}, `Level ${level.n} of ${course.levels.length}`), el("h2", {}, level.title),
+      meter(level.all), el("small", {}, `${doneIn(level.all)} of ${level.all.length} done`)),
+    ...level.lessons.map((lesson) => el("section", {}, el("h3", {}, lesson.title, lesson.optional && " (optional)"),
+      el("ul", {}, lesson.exercises.map((ex) => el("li", {}, exerciseLink(ex, ex === current.ex ? "here" : "")))))),
+    el("div", { class: "jumps" }, jump(course.levels[at - 1], "Previous level"), jump(course.levels[at + 1], "Next level")));
+  $("outline").querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+}
+
+/** Wide screens remember your choice. Narrow ones open the outline over the page and close it again. */
+const wide = matchMedia("(min-width: 1240px)");
+function showOutline(open) {
+  $("main").classList.toggle("with-outline", open);
+  $("outlineToggle").setAttribute("aria-expanded", open);
+}
+const outlineDefault = () => showOutline(wide.matches && localStorage.getItem("outline") !== "closed");
+$("outlineToggle").addEventListener("click", () => {
+  const open = !$("main").classList.contains("with-outline");
+  if (wide.matches) localStorage.setItem("outline", open ? "open" : "closed");
+  showOutline(open);
+});
+wide.addEventListener("change", outlineDefault);
+for (const id of ["sheet", "term"]) $(id).addEventListener("pointerdown", () => { if (!wide.matches) showOutline(false); });
+$("outline").addEventListener("keydown", (e) => { if (e.key === "Escape" && !wide.matches) { showOutline(false); $("outlineToggle").focus(); } });
 
 async function clearProgress() {
   if (!await ask("Clear all progress?", "This removes every completed exercise, saved answer and note. It can't be undone.", "Clear progress")) return;
@@ -159,47 +216,86 @@ function drawExercise() {
   const { ex } = current;
   const { level, lesson } = ex;
   const saved = record(ex.id);
-  const first = lesson.exercises[0] === ex;
 
-  $("crumb").textContent = `Level ${level.n}, ${level.title}: ${lesson.title}`;
+  $("crumb").replaceChildren(el("a", { href: "#/" }, "Course"), el("span", {}, `Level ${level.n}: ${level.title}`), el("span", {}, lesson.title));
   current.feedback = el("div", { role: "status" });
   current.hints = el("ul", { class: "hints" });
   current.input = ex.answer ? el("input", {
-    value: saved.draft, "aria-label": "Your answer", placeholder: "Your answer", autocomplete: "off", spellcheck: false, autocapitalize: "off",
+    id: "answer", value: saved.draft, placeholder: "Type what you found", autocomplete: "off", spellcheck: false, autocapitalize: "off",
     oninput: (e) => { saved.draft = e.target.value; later(`draft:${ex.id}`, () => api("save", { id: ex.id, draft: saved.draft })); },
+    onkeydown: (e) => { if (e.key === "Enter") check(true); },
   }) : null;
-  const checkButton = el("button", { class: ex.answer ? "primary" : "", type: "submit" }, ex.answer ? "Check answer" : "Check my work");
-  current.hintButton = ex.hints.length ? el("button", { type: "button", onclick: showHint }) : null;
+  current.goals = ex.goals.map((text) => el("li", {}, el("span", { class: "tick", "aria-hidden": "true" }), el("span", {}, inline(text)), el("span", { class: "sr" })));
+  current.hintButton = ex.hints.length ? el("button", { onclick: showHint }) : null;
+  current.next = el("div", { class: "go" });
   const note = el("span", { class: "saved", role: "status" });
+  const prev = before(ex);
 
-  const sheet = $("sheet");
-  sheet.replaceChildren(
-    el("nav", { class: "steps", "aria-label": "Exercises in this lesson" }, lesson.exercises.map((other, i) =>
-      el("a", { href: `#/x/${other.id}`, class: isDone(other) && "done", title: other.title,
-        "aria-label": `${i + 1}: ${other.title}${isDone(other) ? ", done" : ""}`, "aria-current": other === ex && "step" }, String(i + 1)))),
-    el("details", { class: "fold", open: first }, el("summary", {}, lesson.title), el("div", {}, markdown(lesson.intro))),
-    el("h1", {}, ex.title),
+  const task = el("div", { class: "pane", id: "pane-task", role: "tabpanel", "aria-labelledby": "tab-task" },
     el("div", { class: "prompt" }, markdown(ex.prompt)),
-    el("form", { onsubmit: (e) => { e.preventDefault(); check(true); } },
-      ex.answer && el("div", { class: "answer" }, current.input, checkButton),
-      el("div", { class: "tools" },
-        !ex.answer && checkButton, current.hintButton,
-        el("button", { type: "button", onclick: showSolution }, "Show solution"),
-        el("button", { type: "button", onclick: startOver, title: "Put the files and services for this exercise back to how they started" }, "Start over"))),
-    current.hints, current.feedback,
-    el("details", { class: "fold notes", open: Boolean(progress.notes[lesson.id]) }, el("summary", {}, "My notes on this lesson"),
-      el("div", {}, el("textarea", {
-        value: progress.notes[lesson.id] || "", "aria-label": "Notes",
-        oninput: (e) => {
-          progress.notes[lesson.id] = e.target.value;
-          note.textContent = "Saving";
-          later(`note:${lesson.id}`, () => api("save", { lesson: lesson.id, note: progress.notes[lesson.id] })
-            .then(() => { note.textContent = "Saved"; }, () => { note.textContent = "Not saved. Is the server running?"; }));
-        },
-      }), note)));
-  sheet.scrollTop = 0;
+    current.goals.length > 0 && el("section", { class: "goals" }, el("h2", {}, "Objectives"), el("ul", {}, current.goals)),
+    ex.answer && el("div", { class: "answer" }, el("label", { htmlFor: "answer" }, "Your answer"), current.input),
+    current.feedback, current.hints,
+    el("div", { class: "tools" }, current.hintButton,
+      el("button", { onclick: showSolution }, "Show solution"),
+      el("button", { onclick: startOver, title: "Put the files and services for this exercise back to how they started" }, "Start over")),
+    el("details", { class: "fold", open: lesson.exercises[0] === ex && !isDone(ex) }, el("summary", {}, `Guide: ${lesson.title}`), el("div", {}, markdown(lesson.intro))));
+  const notes = el("div", { class: "pane", id: "pane-notes", role: "tabpanel", "aria-labelledby": "tab-notes", hidden: true },
+    el("label", { htmlFor: "notes" }, `Notes on "${lesson.title}"`),
+    el("textarea", {
+      id: "notes", value: progress.notes[lesson.id] || "", placeholder: "Commands to remember, things to look up again",
+      oninput: (e) => {
+        progress.notes[lesson.id] = e.target.value;
+        note.textContent = "Saving";
+        later(`note:${lesson.id}`, () => api("save", { lesson: lesson.id, note: progress.notes[lesson.id] })
+          .then(() => { note.textContent = "Saved"; }, () => { note.textContent = "Not saved. Is the server running?"; }));
+      },
+    }), note);
+
+  const panes = { task, notes };
+  const tabs = Object.entries({ task: "Task", notes: "Notes" }).map(([name, label]) => el("button", {
+    role: "tab", id: `tab-${name}`, "aria-controls": `pane-${name}`, "aria-selected": String(name === "task"), tabIndex: name === "task" ? 0 : -1,
+    onclick: () => pick(name),
+    onkeydown: (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") pick(name === "task" ? "notes" : "task", true); },
+  }, label, name === "notes" && progress.notes[lesson.id] && el("i", { class: "dot", title: "You have notes here" })));
+  const pick = (name, focus) => {
+    for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== name;
+    for (const tab of tabs) {
+      const on = tab.id === `tab-${name}`;
+      tab.setAttribute("aria-selected", on);
+      tab.tabIndex = on ? 0 : -1;
+      if (on && focus) tab.focus();
+    }
+  };
+  current.showTask = () => pick("task");
+
+  $("sheet").replaceChildren(
+    el("div", { class: "sheet-head" }, el("p", {}, `Exercise ${lesson.exercises.indexOf(ex) + 1} of ${lesson.exercises.length} in this lesson`),
+      el("h1", {}, ex.title), el("div", { class: "tabs", role: "tablist" }, tabs)),
+    el("div", { class: "scroll" }, task, notes),
+    el("div", { class: "foot" }, prev ? el("a", { class: "button", href: `#/x/${prev.id}` }, "Previous") : el("span"), current.next));
+  drawOutline();
+  drawFoot();
+  markGoals(isDone(ex) ? ex.goals.map(() => true) : []);
   for (let i = 0; i < saved.hints; i++) addHint(i);
   labelHint();
+}
+
+/** The bar under the task: check while you work, move on when it is done. */
+function drawFoot() {
+  const { ex, passed } = current;
+  const next = after(ex);
+  const go = (props, label) => (next ? el("a", { ...props, href: `#/x/${next.id}` }, label) : el("a", { ...props, href: "#/" }, "Back to the course"));
+  if (passed) return current.next.replaceChildren(go({ class: "primary", title: next?.title }, next?.level === ex.level ? "Next exercise" : "Next level"));
+  current.next.replaceChildren(next ? go({ class: "button", title: next.title }, "Skip") : "",
+    el("button", { class: "primary", onclick: () => check(true) }, ex.answer ? "Check answer" : "Check my work"));
+}
+
+function markGoals(met = []) {
+  current.goals.forEach((row, i) => {
+    row.className = met[i] ? "done" : "";
+    row.lastChild.textContent = met[i] ? "Done" : "Not done yet";
+  });
 }
 
 function addHint(i) {
@@ -234,21 +330,21 @@ async function startOver() {
   const here = current;
   here.passed = false;
   here.feedback.replaceChildren();
+  markGoals();
+  drawFoot();
   await prepare(here, true);
   if (here === current && here.ready) say("no", "Back to the starting state. Commands you ran before this no longer count.");
   term.focus();
 }
 
 function say(kind, ...content) {
+  current.showTask();
   current.feedback.replaceChildren(el("div", { class: `say ${kind}` }, ...content.map((c) => (typeof c === "string" ? el("p", {}, c) : c))));
 }
 
 function celebrate(explain) {
-  const next = order[order.indexOf(current.ex) + 1];
-  say("yes", el("p", {}, el("strong", {}, "Done. "), ...inline(explain)),
-    next ? el("a", { class: "primary", href: `#/x/${next.id}` }, next.level === current.ex.level ? `Next: ${next.title}` : `Next level: ${next.level.title}`)
-      : el("a", { class: "primary", href: "#/" }, "Back to the levels"));
-  current.feedback.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  say("yes", el("p", {}, el("strong", {}, "Done. "), ...inline(explain)));
+  current.feedback.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
 }
 
 async function prepare(here, restart = false) {
@@ -274,12 +370,14 @@ async function check(manual) {
   here.checking = true;
   try {
     const result = await api("check", { id: here.ex.id, answer: here.input?.value, manual });
+    if (here === current && result.goals.length) markGoals(result.goals);
     if (result.passed) {
       record(here.ex.id).completed_at = Date.now() / 1000;
       here.passed = true;
       drawTotal();
       if (here === current) {
-        document.querySelector(".steps [aria-current]")?.classList.add("done");
+        drawOutline();
+        drawFoot();
         celebrate(result.explain);
       }
     } else if (manual && here === current) say("no", el("p", {}, ...inline(result.message)));
@@ -308,9 +406,9 @@ const term = new Terminal({
   fontFamily: '"Plex Mono", ui-monospace, Menlo, Consolas, monospace', fontSize: 15, lineHeight: 1.25,
   cursorBlink: true, scrollback: 5000, allowProposedApi: false, macOptionIsMeta: true,
   theme: {
-    background: "#0d1420", foreground: "#dbe4f1", cursor: "#f2b33d", cursorAccent: "#0d1420", selectionBackground: "#35507f",
-    black: "#1b2638", red: "#ff8576", green: "#79d6a2", yellow: "#f2c265", blue: "#82aaff", magenta: "#d2a1f5", cyan: "#76d3e0", white: "#dbe4f1",
-    brightBlack: "#71819c", brightRed: "#ffa79b", brightGreen: "#9be8bd", brightYellow: "#ffd98c", brightBlue: "#a9c4ff", brightMagenta: "#e3c1fb", brightCyan: "#9fe6f0", brightWhite: "#ffffff",
+    background: "#15161c", foreground: "#e4e6ee", cursor: "#9aa0ff", cursorAccent: "#15161c", selectionBackground: "#3d4070",
+    black: "#23252e", red: "#ff8b7b", green: "#5fd6ae", yellow: "#f0c36a", blue: "#9aa0ff", magenta: "#e39df0", cyan: "#6fd0e6", white: "#e4e6ee",
+    brightBlack: "#7d8294", brightRed: "#ffaa9e", brightGreen: "#8be6c6", brightYellow: "#ffdb94", brightBlue: "#b9bdff", brightMagenta: "#efbff8", brightCyan: "#9be2f2", brightWhite: "#ffffff",
   },
 });
 const fit = new FitAddon();
@@ -412,21 +510,21 @@ $("reset").addEventListener("click", async () => {
 
 /* ---- Pane divider ---- */
 
-const setSplit = (pct) => {
-  const value = Math.min(70, Math.max(25, pct));
-  $("main").style.setProperty("--split", `${value}%`);
-  localStorage.setItem("split", value);
+const setSplit = (px) => {
+  const value = Math.round(Math.max(340, Math.min(px, innerWidth - 420)));
+  $("main").style.setProperty("--guide", `${value}px`);
+  localStorage.setItem("guide", value);
 };
 $("grip").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   $("grip").setPointerCapture(e.pointerId);
-  const move = (m) => setSplit((100 * m.clientX) / innerWidth);
+  const move = (m) => setSplit(m.clientX - $("sheet").getBoundingClientRect().left);
   $("grip").addEventListener("pointermove", move);
   $("grip").addEventListener("lostpointercapture", () => $("grip").removeEventListener("pointermove", move), { once: true });
 });
 $("grip").addEventListener("keydown", (e) => {
-  const step = { ArrowLeft: -2, ArrowRight: 2 }[e.key];
-  if (step) setSplit(parseFloat(localStorage.getItem("split") || 42) + step);
+  const step = { ArrowLeft: -24, ArrowRight: 24 }[e.key];
+  if (step) setSplit($("sheet").offsetWidth + step);
 });
 
 /* ---- Routing ---- */
@@ -440,6 +538,7 @@ async function route() {
     $("main").className = "home";
     $("crumb").textContent = "";
     document.title = course.name;
+    showOutline(false);
     drawMap();
     return;
   }
@@ -447,6 +546,7 @@ async function route() {
   progress.position = ex.id;
   document.title = `${ex.title} · ${course.name}`;
   $("main").className = "work";
+  outlineDefault();
   drawExercise();
   if (!term.element) term.open($("term"));
   fit.fit();
@@ -458,7 +558,7 @@ async function route() {
   await prepare(here);
 }
 
-if (localStorage.getItem("split")) setSplit(parseFloat(localStorage.getItem("split")));
+if (localStorage.getItem("guide")) setSplit(parseFloat(localStorage.getItem("guide")));
 try {
   await Promise.all([loadCourse(), document.fonts.load('15px "Plex Mono"')]);
   addEventListener("hashchange", route);

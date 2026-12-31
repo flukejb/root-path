@@ -1,6 +1,7 @@
 id = "scripting"
 title = "Shell scripting"
 summary = "Turn the commands you repeat into tools you can trust."
+track = "Running a server"
 
 [[lessons]]
 id = "variables"

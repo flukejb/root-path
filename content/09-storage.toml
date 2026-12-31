@@ -1,6 +1,7 @@
 id = "storage"
 title = "Storage and filesystems"
 summary = "Disk space, archives, filesystems and mounts."
+track = "Storage and networking"
 
 [[lessons]]
 id = "space"

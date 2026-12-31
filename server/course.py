@@ -7,7 +7,7 @@ from .config import CONTENT_DIR
 SLUG = re.compile(r"^[a-z0-9-]+$")
 EXERCISE_KEYS = {
     "id", "title", "prompt", "hints", "setup", "ran", "any_exit", "check",
-    "answer", "accept", "solution", "explain",
+    "answer", "accept", "goals", "solution", "explain",
 }
 
 
@@ -27,13 +27,16 @@ def load(directory=CONTENT_DIR):
                     raise CourseError(f"{where}: unknown keys {sorted(unknown)}")
                 if not SLUG.match(ex.get("id", "")) or ex["id"] in seen:
                     raise CourseError(f"{where}: id missing, malformed or reused")
-                if not {"ran", "check", "answer", "accept"} & set(ex):
+                if not {"ran", "check", "answer", "accept", "goals"} & set(ex):
                     raise CourseError(f"{where}: nothing to check")
                 for key in ("title", "prompt", "solution", "explain"):
                     if not ex.get(key):
                         raise CourseError(f"{where}: missing {key}")
                 if "ran" in ex:
                     re.compile(ex["ran"])
+                for goal in ex.get("goals", []):
+                    if set(goal) != {"text", "check"}:
+                        raise CourseError(f"{where}: a goal needs text and check")
                 seen.add(ex["id"])
         levels.append(level)
     if not levels:
@@ -54,13 +57,16 @@ def public(levels):
     return [
         {
             "id": lv["id"], "title": lv["title"], "summary": lv["summary"],
+            "track": lv["track"],
             "lessons": [
                 {
                     "id": ls["id"], "title": ls["title"], "intro": ls["intro"].strip(),
+                    "optional": ls.get("optional", False),
                     "exercises": [
                         {
                             "id": ex["id"], "title": ex["title"], "prompt": ex["prompt"].strip(),
                             "hints": ex.get("hints", []), "answer": wants_answer(ex),
+                            "goals": [goal["text"] for goal in ex.get("goals", [])],
                         }
                         for ex in ls["exercises"]
                     ],

@@ -1,6 +1,7 @@
 id = "kernel"
 title = "The kernel"
 summary = "Talk to the kernel, tune it, and see how containers are made from its parts."
+track = "Kernel, security and operations"
 
 [[lessons]]
 id = "talking"

@@ -1,14 +1,129 @@
 id = "first-steps"
-title = "First steps"
-summary = "Find out who and where you are, move around, and get help without leaving the terminal."
+title = "Find your way around"
+summary = "Size up a server you have never seen, find what changed, and look things up without leaving the terminal."
+track = "Shell essentials"
+
+[[lessons]]
+id = "recon"
+title = "A server you have never seen"
+intro = '''
+You have a shell on a machine nobody documented. These commands answer most of the first questions:
+
+- `hostname` and `uname -r` give the machine name and the kernel release
+- `cat /etc/os-release` says which Linux it is
+- `id` shows your user and groups, which decide what you may do
+- `ls -l` lists a folder with details. `-a` includes hidden names, which start with a dot, and `-t` puts the newest first
+
+`command > file` saves output to a file, replacing it. `command >> file` adds to the end.
+'''
+[[lessons.exercises]]
+id = "handover-notes"
+title = "Write the handover notes"
+prompt = "You have inherited this server with no documentation. Start the notes yourself: collect the facts below into `~/handover.txt`, using command output and not typing them by hand."
+hints = ["`>` creates the file from the first command. Use `>>` for the others, or you lose what you had.", "`hostname > ~/handover.txt`, then `uname -r >> ~/handover.txt`", "`grep PRETTY_NAME /etc/os-release >> ~/handover.txt`"]
+setup = "rm -f $H/handover.txt"
+goals = [
+  { text = "The hostname is in the file", check = 'grep -qw "$(hostname)" $H/handover.txt' },
+  { text = "The kernel release is in the file", check = 'grep -qF "$(uname -r)" $H/handover.txt' },
+  { text = "The full name of the Linux distribution is in the file", check = '. /etc/os-release; grep -qF "$PRETTY_NAME" $H/handover.txt' },
+]
+solution = "hostname > ~/handover.txt\nuname -r >> ~/handover.txt\ngrep PRETTY_NAME /etc/os-release >> ~/handover.txt"
+explain = "Those three facts decide which packages, guides and bug reports apply to a machine. `hostnamectl` shows most of them on one screen."
+
+[[lessons.exercises]]
+id = "admin-group"
+title = "Where does your admin access come from?"
+prompt = "You can run commands as root here, but nobody gave your account that right directly. It comes from one of your **groups**. Which one?"
+hints = ["`id` lists your groups. `sudo -l` shows what you may run.", "On Ubuntu, the file `/etc/sudoers` gives full rights to a group named after the command itself."]
+accept = ["sudo", "%sudo"]
+solution = "id\nsudo grep '^%' /etc/sudoers"
+explain = "Debian and Ubuntu use the group `sudo`, Red Hat and Amazon Linux use `wheel`. It works like Domain Admins: when you audit a server, look at who is in that group."
+
+[[lessons.exercises]]
+id = "what-changed"
+title = "What changed last night?"
+prompt = "The site went down and everybody says they touched nothing. One file in `~/site-config` was changed after all the others. What is it called?"
+hints = ["`ls` can sort by time.", "Is `ls` showing you every file? Names that start with a dot are hidden.", "`ls -lat ~/site-config`"]
+setup = '''rm -rf $H/site-config; mkdir $H/site-config; cd $H/site-config; n=40; for f in app.conf cache.conf db.conf routes.conf tls.conf workers.conf .htaccess; do echo "# $f" > $f; touch -d "$n days ago" $f; n=$((n-4)); done; echo "DB_HOST=10.0.9.9" > .env; touch -d "9 hours ago" .env; chown -R student: .'''
+answer = "echo .env; echo /home/student/site-config/.env; echo '~/site-config/.env'"
+solution = "ls -lat ~/site-config"
+explain = "Application settings and passwords often sit in dot files, which plain `ls` leaves out. `ls -lat` is a good first command in any folder that has just broken."
+
+[[lessons]]
+id = "following-paths"
+title = "Paths, links and programs"
+intro = '''
+- An **absolute** path starts with `/`. Anything else is **relative** to the folder you are in. `~` is your home folder and `..` is one level up.
+- A **symbolic link** is a file that points to another path. `ls -l` shows one step of it, and `readlink -f` follows it to the end.
+- When you type a command, the shell looks through the folders listed in `$PATH`, in order, and runs the first match. `type NAME` tells you what it picked, and `type -a NAME` lists every match.
+'''
+[[lessons.exercises]]
+id = "link-chain"
+title = "Follow it to the end"
+prompt = "A colleague tells you to edit `~/live.conf`. It is a link to a link to a link. What is the full path of the **real file** at the end?"
+hints = ["`ls -l ~/live.conf` shows only the first step.", "`readlink -f ~/live.conf`"]
+setup = '''rm -rf $H/live.conf /srv/conf; mkdir -p /srv/conf/{releases/2026-03,shared}; echo "workers=8" > /srv/conf/releases/2026-03/app.conf; ln -s /srv/conf/shared/app.conf $H/live.conf; ln -s ../current/app.conf /srv/conf/shared/app.conf; ln -s releases/2026-03 /srv/conf/current'''
+answer = "readlink -f $H/live.conf"
+solution = "readlink -f ~/live.conf"
+explain = "Ubuntu uses chains like this itself: `/etc/alternatives` decides which editor or Java version a command really starts. Find the real file before you edit or replace anything."
+
+[[lessons.exercises]]
+id = "wrong-version"
+title = "The wrong version keeps running"
+prompt = "Version 2 of `lab-backup` was installed yesterday, but typing `lab-backup` still prints version 1. There are two copies on this machine. Run **version 2** once, without changing or deleting anything."
+hints = ["`type -a lab-backup` lists every copy the shell can find, in the order it looks.", "Give the full path of a program and the shell skips the search."]
+setup = '''printf '#!/bin/bash\necho "lab-backup version 1"\n' > /usr/local/bin/lab-backup; printf '#!/bin/bash\necho "lab-backup version 2"\n' > /usr/bin/lab-backup; chmod 755 /usr/local/bin/lab-backup /usr/bin/lab-backup'''
+ran = '^/(usr/)?bin/lab-backup$'
+check = '[ -x /usr/local/bin/lab-backup ] && [ -x /usr/bin/lab-backup ] || { echo "One of the two copies is gone. Use Start over."; exit 1; }'
+solution = "type -a lab-backup\n/usr/bin/lab-backup"
+explain = "`/usr/local/bin` comes before `/usr/bin` in `$PATH`, so a hand-installed copy wins over the packaged one. This is a common cause of \"I upgraded it but nothing changed\"."
+
+[[lessons]]
+id = "getting-help"
+title = "Look it up on the machine"
+intro = '''
+Servers often have no browser and no internet. The answers are already installed:
+
+- `man NAME` opens the manual. Search with `/word`, jump to the next match with `n`, leave with `q`.
+- `man -k WORDS` searches the one-line summary of every manual
+- `NAME --help` prints a short summary of the options
+- `type NAME` says whether a command is a program or part of the shell, and `help NAME` covers the second kind
+'''
+[[lessons.exercises]]
+id = "find-the-tool"
+title = "Which tool does this?"
+prompt = "A disk won't unmount because some **process** is still **using** files on it. One command on this machine finds the culprit, but you don't know its name. Search the manual summaries. What is the command called?"
+hints = ["`man -k` searches for the words you give it. Try the words in bold in the task.", "Put quotes around a search of more than one word: `man -k 'processes using'`"]
+accept = ["fuser", "fuser(1)", "fuser (1)"]
+solution = "man -k 'processes using'"
+explain = "The number in brackets is the manual section: 1 is commands, 5 is file formats, 8 is admin tools. A close relative, `lsof`, comes back in the level on processes."
+
+[[lessons.exercises]]
+id = "ls-by-size"
+title = "Put the options together"
+prompt = "List `/usr/bin` in long format, sorted by **size**, with sizes in units people can read (`12M`, not `12582912`), and the **largest at the bottom** so it's still on screen when the list ends. Look the options up in `ls --help`."
+hints = ["You need four options: long, human-readable, sort by size, reverse.", "`ls -lhSr /usr/bin`"]
+ran = '''^ls\b(?=.*\s-\w*l)(?=.*(\s-\w*h|--human-readable))(?=.*(\s-\w*S|--sort=size))(?=.*(\s-\w*r|--reverse)).*\s/usr/bin/?(\s|$)'''
+solution = "ls -lhSr /usr/bin"
+explain = "Single-letter options can be joined in any order. Case matters: `-S` sorts by size, `-s` prints block counts, `-r` reverses and `-R` goes into subfolders."
+
+[[lessons.exercises]]
+id = "sudo-cd"
+title = "Why does sudo cd fail?"
+prompt = "`sudo cd /root` doesn't work, on any Linux. `sudo` can only start **programs**, so what does the shell say `cd` is? Type its two-word answer below."
+hints = ["`type` tells you what kind of command something is.", "`type cd`"]
+accept = ["shell builtin", "a shell builtin", "cd is a shell builtin", "builtin", "shell built-in"]
+solution = "type cd"
+explain = "A separate program could only change its own folder, not your shell's, so `cd` has to be part of the shell. To work in a root-only folder, open a root shell with `sudo -i`."
 
 [[lessons]]
 id = "where-am-i"
-title = "Who and where"
+title = "Shell basics refresher"
+optional = true
 intro = '''
-The window on the right is a **shell**. It prints a prompt, you type a command, press Enter, and it prints the result.
+These are the plainest commands, one at a time, if you want to warm up or check that nothing is missing.
 
-The prompt `student@lab:~$` already tells you three things: your user (`student`), the machine (`lab`) and the folder you are in (`~`, short for your home folder).
+`cd /etc` goes to an absolute path, `cd logs` to a relative one, `cd ..` up one level, and `cd` on its own takes you home.
 '''
 [[lessons.exercises]]
 id = "whoami"
@@ -37,17 +152,6 @@ answer = "hostname"
 solution = "hostname"
 explain = "When you have six SSH windows open, the hostname in the prompt is what stops you restarting the wrong server."
 
-[[lessons]]
-id = "moving-around"
-title = "Moving around"
-intro = '''
-`ls` lists what is in a folder and `cd` moves you to another one.
-
-- `cd /etc` goes to an **absolute** path, starting from `/`
-- `cd logs` goes to a **relative** path, starting from where you are
-- `cd ..` goes up one level
-- `cd` on its own takes you home
-'''
 [[lessons.exercises]]
 id = "ls-root"
 title = "Look at the top of the tree"
@@ -74,51 +178,3 @@ hints = ["You need two options: `-l` for long and `-a` for all.", "Options can b
 ran = '^ls\s+(?=.*-\w*l)(?=.*(-\w*[aA]|--all|--almost-all))'
 solution = "ls -la ~"
 explain = "Each line shows permissions, link count, owner, group, size, time and name. The first character is the type: `d` for a folder, `-` for a file, `l` for a link."
-
-[[lessons.exercises]]
-id = "find-treasure"
-title = "Follow the path"
-prompt = "Somewhere below `~/maze` there is one file. Explore with `cd` and `ls`. What is the file called?"
-hints = ["`ls -R ~/maze` lists every folder below it in one go."]
-setup = '''rm -rf $H/maze; mkdir -p $H/maze/{north/{cave,river},south/{gate,tower/attic}}; touch $H/maze/south/tower/attic/lantern.txt; chown -R student: $H/maze'''
-answer = "echo lantern.txt; echo lantern"
-solution = "ls -R ~/maze"
-explain = "`-R` means recursive. Press Tab while typing a path and the shell completes it for you, which is faster and avoids typos."
-
-[[lessons]]
-id = "getting-help"
-title = "Getting help"
-intro = '''
-Nobody remembers every option. You look them up:
-
-- `man ls` opens the manual. Scroll with the arrow keys, search with `/word`, leave with `q`.
-- `ls --help` prints a shorter summary.
-- `help cd` covers commands built into the shell itself.
-- `type cd` tells you which kind a command is.
-'''
-[[lessons.exercises]]
-id = "type-cd"
-title = "Built in or a file?"
-prompt = "Some commands are programs on disk and some are part of the shell. Use `type` to find out what `cd` is."
-hints = ["`type cd`"]
-ran = '^type\s+(-\w+\s+)?cd$'
-solution = "type cd"
-explain = "`cd` has to be built in. A separate program could only change its own folder, not your shell's."
-
-[[lessons.exercises]]
-id = "man-search"
-title = "Search the manuals"
-prompt = "You want to change a password but forgot the command. `man -k WORD` searches the summary line of every manual. Search for `password`."
-hints = ["`man -k password`", "`apropos password` does the same."]
-ran = '^(man\s+-k|apropos)\s+.*password'
-solution = "man -k password"
-explain = "The number in brackets is the manual section: 1 is commands, 5 is file formats, 8 is admin tools. `man 5 passwd` and `man 1 passwd` are different pages."
-
-[[lessons.exercises]]
-id = "sort-help"
-title = "Look up an option"
-prompt = "Use `sort --help` or `man sort` to find the **short option** that sorts in reverse order. Type it below, dash included."
-hints = ["Look for the word *reverse* in the output."]
-accept = ["-r", "r"]
-solution = "sort --help | grep -i reverse"
-explain = "Most options have a short form (`-r`) and a long form (`--reverse`). Short is quicker to type, long is easier to read in scripts."

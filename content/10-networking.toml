@@ -1,6 +1,7 @@
 id = "networking"
 title = "Networking"
 summary = "Addresses, routes, ports, names, and a method for when it doesn't connect."
+track = "Storage and networking"
 
 [[lessons]]
 id = "addresses"

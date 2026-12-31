@@ -1,6 +1,7 @@
 id = "operations"
 title = "Hardening and repair"
 summary = "Secure a server, then fix ones that are already broken."
+track = "Kernel, security and operations"
 
 [[lessons]]
 id = "ssh"

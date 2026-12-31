@@ -46,7 +46,7 @@ async def play(lab, ex):
     await ready(term)
     if noise := await checker.prepare(lab, ex):
         return f"setup complains: {noise.strip()}"
-    passed, _ = await checker.check(lab, ex, "definitely wrong")
+    passed, _, _ = await checker.check(lab, ex, "definitely wrong")
     if passed:
         return "passes before doing anything"
     screen = await type_in(term, ex["solution"])
@@ -61,7 +61,7 @@ async def play(lab, ex):
             return f"the solution never shows the answer {answer!r}: {screen[-200:]!r}"
     # Same shape as the page: it checks again after each command.
     for _ in range(5):
-        passed, message = await checker.check(lab, ex, answer)
+        passed, message, _ = await checker.check(lab, ex, answer)
         if passed:
             return None
         await asyncio.sleep(0.5)

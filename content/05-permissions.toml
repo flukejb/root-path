@@ -1,6 +1,7 @@
 id = "permissions"
 title = "Users and permissions"
 summary = "Who may do what, how to change it, and why \"permission denied\" is usually right."
+track = "Running a server"
 
 [[lessons]]
 id = "reading-perms"
@@ -13,13 +14,14 @@ Each is **r**ead, **w**rite and e**x**ecute, also written as numbers: r=4, w=2, 
 On a folder, `r` lets you list names, `w` lets you add and remove files, and `x` lets you go in.
 '''
 [[lessons.exercises]]
-id = "read-mode"
-title = "Translate to numbers"
-prompt = "What is the numeric mode of a file shown as `-rw-r-----`?"
-hints = ["Owner is r+w = 4+2. Group is r = 4. Others have nothing."]
-accept = ["640", "0640"]
-solution = "stat -c '%a %A' /etc/shadow"
-explain = "`stat -c '%a %A' FILE` prints both forms for a real file. `/etc/shadow`, which holds password hashes, uses exactly this mode."
+id = "blocked-path"
+title = "Readable, but permission denied"
+prompt = "`/srv/vault/finance/2026/report.txt` is readable by everyone, but you get \"Permission denied\". One **folder** on the way there blocks you. What is its full path?"
+hints = ["To open a file you need `x` on every folder above it.", "`namei -l PATH` prints the permissions of each step of a path.", "`namei -l /srv/vault/finance/2026/report.txt`, and look for a folder without `x` for others."]
+setup = """rm -rf /srv/vault; mkdir -p /srv/vault/finance/2026; echo figures > /srv/vault/finance/2026/report.txt; chmod 755 /srv/vault /srv/vault/finance/2026; chmod 644 /srv/vault/finance/2026/report.txt; chmod 754 /srv/vault/finance"""
+accept = ["/srv/vault/finance", "/srv/vault/finance/", "finance"]
+solution = "namei -l /srv/vault/finance/2026/report.txt"
+explain = "That folder is `754`: others may list it, but not pass through. When a web server returns 403 for a file that looks fine, this is usually why."
 
 [[lessons.exercises]]
 id = "chmod-exec"
@@ -33,14 +35,18 @@ solution = "chmod u+x ~/hello.sh\n~/hello.sh"
 explain = "`#!/bin/bash` on the first line tells the kernel which program should interpret the file. Without the `x` bit, the kernel never gets that far."
 
 [[lessons.exercises]]
-id = "chmod-key"
-title = "Lock down a private key"
-prompt = "SSH refuses private keys that others can read. Set `~/id_demo` so only its owner can read and write it, and nobody else can do anything."
-hints = ["Owner rw is 6. The other two are 0.", "`chmod 600 ~/id_demo`"]
-setup = "echo secret > $H/id_demo; chown student: $H/id_demo; chmod 644 $H/id_demo"
-check = '[ "$(stat -c %a $H/id_demo)" = 600 ]'
-solution = "chmod 600 ~/id_demo"
-explain = "Numbers set the whole mode at once. Letters such as `go-rwx` change only what you name."
+id = "ssh-perms"
+title = "Fix a refused SSH key"
+prompt = "Someone copied an SSH folder to `~/sshdemo` and every permission is wrong. SSH refuses keys that other people can read. Set the modes it expects."
+hints = ["r=4, w=2, x=1, for owner, group and others in that order. `600` is read and write for the owner only.", "A folder needs `x` to be entered, so its private mode is `700`.", "`chmod 700 ~/sshdemo`, `chmod 600 ~/sshdemo/id_demo`, `chmod 644 ~/sshdemo/id_demo.pub`"]
+setup = """rm -rf $H/sshdemo; mkdir $H/sshdemo; echo secret > $H/sshdemo/id_demo; echo public > $H/sshdemo/id_demo.pub; chown -R student: $H/sshdemo; chmod 777 $H/sshdemo $H/sshdemo/*"""
+goals = [
+  { text = "Only the owner can enter or change the folder", check = '[ "$(stat -c %a $H/sshdemo)" = 700 ]' },
+  { text = "`id_demo`: the owner can read and write, nobody else has any access", check = '[ "$(stat -c %a $H/sshdemo/id_demo)" = 600 ]' },
+  { text = "`id_demo.pub`: the owner can read and write, everyone else can read", check = '[ "$(stat -c %a $H/sshdemo/id_demo.pub)" = 644 ]' },
+]
+solution = "chmod 700 ~/sshdemo\nchmod 600 ~/sshdemo/id_demo\nchmod 644 ~/sshdemo/id_demo.pub"
+explain = "`chmod -R 600` on the folder would lock you out of it, because a folder without `x` can't be entered. Set folders and files separately."
 
 [[lessons]]
 id = "users-groups"

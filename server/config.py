@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 APP_NAME = os.environ.get("APP_NAME", "RootPath")
-TAGLINE = "From your first command down to the packet filter."
+TAGLINE = "Linux, from the shell to the kernel"
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT_DIR = ROOT / "content"

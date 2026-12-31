@@ -1,6 +1,7 @@
 id = "firewalls"
 title = "Firewalls"
 summary = "Decide which packets get in, with nftables, NAT and iptables."
+track = "Kernel, security and operations"
 
 [[lessons]]
 id = "nft-basics"

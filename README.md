@@ -1,6 +1,6 @@
 # RootPath
 
-Learn Linux in the browser. The task is on the left and a real shell is on the right. It starts at `whoami` and ends with kernel settings, firewalls and broken servers to repair: 13 levels, 111 exercises.
+Learn Linux in the browser. The task is on the left and a real shell is on the right. It starts with sizing up an unknown server and ends with kernel settings, firewalls and broken servers to repair: 13 levels, 114 exercises.
 
 ## Run it on the laptop
 
@@ -97,6 +97,9 @@ Instead of `check`, or as well as it:
 - `ran = 'regex'` needs a matching command that succeeded. `any_exit = true` also accepts failed ones.
 - `answer = "command"` compares what you type in the box with each line the command prints.
 - `accept = ["a", "b"]` is a fixed list of right answers.
+- `goals = [{ text = "...", check = "..." }]` is a list of objectives. Each has its own check and ticks off by itself.
+
+A level has a `track`, the heading it appears under on the course page. A lesson with `optional = true` is never suggested as the next step.
 
 Then test it on a separate machine, by exercise or level id. With no ids it plays the whole course.
 
@@ -105,6 +108,6 @@ LAB_CONTAINER=lab-test python3 -m tests.exercises touch-file
 podman rm -f lab-test
 ```
 
-xterm.js (MIT) and IBM Plex (OFL) are bundled, with their licences beside them.
+xterm.js (MIT), Figtree and IBM Plex Mono (OFL) are bundled, with their licences beside them.
 
 RootPath is under the [MIT licence](LICENSE).
