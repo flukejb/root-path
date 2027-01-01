@@ -14,6 +14,25 @@ Server settings live in `/etc/ssh/sshd_config`, and in files under `/etc/ssh/ssh
 [[lessons.exercises]]
 id = "ssh-keygen"
 title = "Create a key pair"
+teach = '''
+A password can be guessed, reused or phished. An SSH key can't be guessed. It is a pair of files:
+
+```
+$ ssh-keygen -t ed25519 -f ~/.ssh/work
+$ ls ~/.ssh/work*
+/home/ana/.ssh/work  /home/ana/.ssh/work.pub
+```
+
+- `work` is the **private** key. It never leaves your computer.
+- `work.pub` is the **public** key. You can give it to anyone, and it goes on the servers.
+- `-t ed25519` is the modern type, and it is short and fast
+- `-f` is the file name. Without it, you get the default name.
+- `-N 'TEXT'` sets the passphrase right away. `-N ''` means none.
+
+The server never sees your private key. It only checks that you **have** it.
+
+**At work:** make one key for each person and device, not one for the whole team. When a laptop is lost, you remove a single line on each server. Protect the key with a passphrase, or a thief has everything.
+'''
 prompt = "Create an **ed25519** key pair at `~/.ssh/lab_key`, with no passphrase just for this exercise."
 hints = ["`-t` is the type, `-f` the file, `-N ''` means an empty passphrase.", "`ssh-keygen -t ed25519 -f ~/.ssh/lab_key -N ''`"]
 setup = "rm -f $H/.ssh/lab_key*; install -d -m 700 -o student -g student $H/.ssh"
@@ -24,6 +43,21 @@ explain = "In real life, set a passphrase and let `ssh-agent` remember it. Only 
 [[lessons.exercises]]
 id = "ssh-login"
 title = "Log in with a key"
+teach = '''
+A server lets a key in when its public half is listed in `~/.ssh/authorized_keys` of the account you log in to. It is a text file with one key on each line:
+
+```
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq... ana@laptop
+```
+
+- **Add** to it with `>>`. A single `>` would throw out everybody else.
+- The file should have mode `600`, and the folder `700`
+- `ssh -i FILE USER@HOST` chooses which private key to use
+
+The first time you connect to a machine, `ssh` shows its fingerprint and asks whether you trust it. Answer `yes`, and it is remembered in `~/.ssh/known_hosts`. If a later connection warns that it has **changed**, stop and find out why.
+
+**At work:** when a login fails, `ssh -v USER@HOST` shows which keys were offered. The reason for the refusal is on the server, in `sudo journalctl -u ssh`. It doesn't tell the client, and that is on purpose.
+'''
 prompt = "A key pair exists at `~/.ssh/lab_key` and SSH is running. Authorise the key for your own account, then run `ssh -i ~/.ssh/lab_key student@localhost true`."
 hints = ["Append the public key: `cat ~/.ssh/lab_key.pub >> ~/.ssh/authorized_keys`", "SSH ignores the file if others can write to it: `chmod 600 ~/.ssh/authorized_keys`"]
 setup = '''install -d -m 700 -o student -g student $H/.ssh; chmod 755 $H; rm -f $H/.ssh/authorized_keys $H/.ssh/known_hosts; [ -f $H/.ssh/lab_key ] || runuser -u student -- ssh-keygen -q -t ed25519 -f $H/.ssh/lab_key -N ''; rm -f /etc/ssh/sshd_config.d/*lab*; systemctl restart ssh; nft flush ruleset'''
@@ -35,6 +69,27 @@ explain = "`ssh-copy-id` does this for you on a remote server. If a key is refus
 [[lessons.exercises]]
 id = "sshd-harden"
 title = "Turn off password logins"
+teach = '''
+Any server on the internet gets login attempts within minutes. Two settings take most of the risk away:
+
+- `PasswordAuthentication no`: only keys count, so guessing is pointless
+- `PermitRootLogin no`: people log in as themselves and use `sudo`, so you can see who did what
+
+Put them in a file of your own under `/etc/ssh/sshd_config.d/`, with one setting on each line. Then take three steps, in this order:
+
+```
+$ sudo sshd -t
+$ sudo systemctl restart ssh
+$ sudo sshd -T | grep -i x11forwarding
+x11forwarding yes
+```
+
+- `sshd -t` checks the syntax. No output is good.
+- The restart loads it. Sessions that are open stay open.
+- `sshd -T` prints what is really in effect, with `-T` as a capital letter
+
+**At work:** keep your session open and log in with a **second** one before you close it. Make sure that your key works **before** you turn passwords off. In AWS, Session Manager gives you a way in that needs no open port at all.
+'''
 prompt = "Create `/etc/ssh/sshd_config.d/00-lab.conf` that sets `PasswordAuthentication no` and `PermitRootLogin no`. Check the syntax, then restart `ssh`."
 hints = ["Write both lines with `printf '...\\n...\\n' | sudo tee FILE`, or use `sudo nano`.", "`sudo sshd -t && sudo systemctl restart ssh`", "`sudo sshd -T | grep -i password` shows the settings in effect."]
 setup = "rm -f /etc/ssh/sshd_config.d/*lab*; mkdir -p /run/sshd; systemctl restart ssh"
@@ -57,6 +112,25 @@ No new commands here, just broken things. Work the same way each time:
 [[lessons.exercises]]
 id = "fix-port-conflict"
 title = "Incident: address already in use"
+teach = '''
+Only one program can listen on a port. The second one gets "Address already in use" and gives up. To find out who was first:
+
+```
+$ sudo ss -tlnp | grep :443
+LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:(("apache2",pid=702,fd=4))
+$ systemctl status 702
+● apache2.service - The Apache HTTP Server
+```
+
+`ss -p` shows the program and its PID. `systemctl status` also accepts a **PID**, and tells you which service it belongs to. That helps when the program is just called `python3`.
+
+Then decide which of the two should have the port:
+
+- the old one isn't needed: stop it, and disable it too
+- both are needed: give one of them another port
+
+**At work:** don't just `kill` the PID. If systemd looks after it, it may be back in a second. Ask around before you stop something you don't know, because someone may depend on it.
+'''
 prompt = "The service `shop` won't start. It needs port `8500`, which something else has taken. Find the service in the way, stop it and get `shop` running."
 hints = ["`journalctl -u shop -n 20` shows the error.", "`sudo ss -tlnp | grep 8500` shows the process. `systemctl status PID` tells you which service a PID belongs to.", "The culprit is `old-shop`: `sudo systemctl stop old-shop` and then `sudo systemctl start shop`"]
 setup = '''systemctl stop shop old-shop 2>/dev/null; for n in shop old-shop; do printf '[Unit]\nDescription=%s\nStartLimitIntervalSec=0\n[Service]\nWorkingDirectory=/opt/lab/web\nExecStart=/usr/bin/python3 -m http.server 8500\n' $n > /etc/systemd/system/$n.service; done; systemctl daemon-reload; systemctl start old-shop; for i in $(seq 40); do ss -tln | grep -q :8500 && break; sleep 0.1; done; systemctl start shop; sleep 0.6; true'''
@@ -68,6 +142,28 @@ explain = "Stopping it isn't enough if `old-shop` is enabled, because it will wi
 [[lessons.exercises]]
 id = "fix-permission"
 title = "Incident: permission denied"
+teach = '''
+A service usually runs as a user of its own, and that user needs access. What **you** can read or write doesn't matter. So find out who it is, and then try it as that user:
+
+```
+$ systemctl show mailer -p User
+User=mail
+$ ls -ld /var/spool/out
+drwxr-xr-x 2 root root 4096 Jan  4 09:00 /var/spool/out
+$ sudo -u mail touch /var/spool/out/test
+touch: cannot touch '/var/spool/out/test': Permission denied
+```
+
+Now you see it. The folder belongs to root, and `mail` may only read it. Three ways to fix that, the best one first:
+
+- give the folder to the service with `chown`
+- give it to a group that the service is in
+- add an ACL for that one user
+
+`chmod 777` and `User=root` would "work" as well, and both open a door.
+
+**At work:** test with `sudo -u USER` before you restart anything. If that works and the service still fails, look for `ProtectSystem=` or `ReadOnlyPaths=` in its unit. They block writing, whatever the permissions say.
+'''
 prompt = "The `reports` service runs as user `reports` and has to write to `/var/lib/reports`. It fails. Fix it **without** running it as root and without making the folder writable by everyone."
 hints = ["`journalctl -u reports -n 20`, then `ls -ld /var/lib/reports`.", "The folder belongs to the wrong user.", "`sudo chown reports: /var/lib/reports` and then `sudo systemctl restart reports`"]
 setup = '''id reports >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin reports; systemctl stop reports 2>/dev/null; rm -rf /var/lib/reports; install -d -m 755 -o root -g root /var/lib/reports
@@ -81,6 +177,27 @@ explain = "`chmod 777` would have worked as well, and left a hole. Ask *who need
 [[lessons.exercises]]
 id = "fix-unreachable"
 title = "Incident: works locally, not from outside"
+teach = '''
+A connection from outside passes through several doors, one after another. Check them from the inside out:
+
+- **Is it running?** `curl localhost:PORT` on the server itself
+- **Who may connect?** In `sudo ss -tlnp`, `127.0.0.1` means only this machine, and `0.0.0.0` means everyone
+- **The firewall on the server:** `sudo nft list ruleset`
+- **The firewall in the network:** a security group, or the one at the office
+
+What the client sees tells you which door it is:
+
+```
+$ curl -m 3 http://10.4.1.23:9090/
+curl: (7) Failed to connect to 10.4.1.23 port 9090: Connection refused
+```
+
+**Refused** means that the packet arrived and nothing listens on that address. A **timeout** means that it was dropped on the way.
+
+Change one thing, then test again from outside. If "timeout" turns into "refused", you made progress, although it still doesn't work. The next door is waiting.
+
+**At work:** `systemctl cat NAME` shows where a service gets its settings, such as the address it listens on. Keep notes of what you change, so that you can undo what didn't help.
+'''
 prompt = "`curl http://localhost:8600/` works here, but `outside curl -m 2 http://10.20.0.10:8600/` doesn't. There are **two** separate causes. Fix both so it works from outside."
 hints = ["First, check which address it listens on: `sudo ss -tlnp | grep 8600`.", "Its options are in `/etc/default/portal`. Set `BIND=0.0.0.0` and restart `portal`.", "Second, look at the firewall: `sudo nft -a list ruleset`. The handle number lets you delete a rule: `sudo nft delete rule inet guard input handle N`"]
 setup = '''/usr/local/sbin/lab-net-up; echo BIND=127.0.0.1 > /etc/default/portal

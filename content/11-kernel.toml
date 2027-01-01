@@ -17,6 +17,24 @@ These files aren't on any disk. The kernel makes up their contents when you read
 [[lessons.exercises]]
 id = "uname-r"
 title = "Which kernel?"
+teach = '''
+The **kernel** is the part of Linux that talks to the hardware and shares it out. The distribution, such as Ubuntu, is everything around it. They have separate versions:
+
+```
+$ uname -r
+6.8.0-51-generic
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+```
+
+- `6.8.0` is the version of the kernel
+- `51` is the distribution's own number. Fixes are added without changing the first part.
+- `generic` is the kind. In AWS you will see `aws` there.
+
+`uname -r` shows the kernel that is **running**. An update installs a new one next to it, and the switch happens at the next reboot.
+
+**At work:** the server is "fully patched", and the scanner still complains. Compare `uname -r` with the newest version in `/boot`. If they differ, it needs a restart. On Ubuntu, the file `/var/run/reboot-required` says so too.
+'''
 prompt = "What kernel **release** is running?"
 hints = ["`uname -r`"]
 answer = "uname -r"
@@ -26,6 +44,24 @@ explain = "The lab is a container, so it shares this kernel with your laptop. Co
 [[lessons.exercises]]
 id = "meminfo"
 title = "Ask about memory"
+teach = '''
+You don't need a special program to ask the kernel something. It offers its numbers as text files under `/proc`:
+
+```
+$ head -n 3 /proc/meminfo
+MemTotal:        8025132 kB
+MemFree:          184320 kB
+MemAvailable:    1572864 kB
+```
+
+- `MemTotal` is all the memory the system can use. It is a little less than what you bought, because the kernel takes some for itself.
+- `MemFree` is memory that nobody uses at all
+- `MemAvailable` is what programs could still get
+
+These are ordinary files to your tools, so `grep` picks out a line. A few others to know: `/proc/cpuinfo`, `/proc/loadavg` and `/proc/uptime`.
+
+**At work:** inside a container, this file usually shows the memory of the **host**. A program that sizes itself by it takes too much, and gets killed for going over the limit of its container.
+'''
 prompt = "Read `/proc/meminfo`. What is the `MemTotal` number, in kB?"
 hints = ["`grep MemTotal /proc/meminfo`"]
 answer = "awk '/MemTotal/{print $2; print $2 \" kB\"}' /proc/meminfo"
@@ -35,6 +71,23 @@ explain = "`free -h` reads this same file. Look at **MemAvailable**, not MemFree
 [[lessons.exercises]]
 id = "strace-open"
 title = "Watch system calls"
+teach = '''
+A program can't open a file by itself. It asks the kernel, with a **system call**. `strace` shows these questions and their answers:
+
+```
+$ strace -e trace=openat ls /nope
+openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+```
+
+- `-e trace=openat` shows only calls that open files. Without it, you see everything.
+- The name in quotes is the file
+- After the `=` comes the answer. A number is fine. `-1 ENOENT` is "not found", and `-1 EACCES` is "permission denied".
+
+The first lines are nearly always libraries that the program loads. The interesting part comes after.
+
+**At work:** a program says only "cannot load configuration". `strace -f -e trace=openat PROGRAM 2>&1 | grep -v ' = [0-9]'` shows which file it was looking for. It slows a program down a lot, so be careful on a busy production server.
+'''
 prompt = "Use `strace` to show only the `openat` calls that `cat /etc/hostname` makes."
 hints = ["`-e trace=NAME` filters.", "`strace -e trace=openat cat /etc/hostname`"]
 ran = '^strace\s.*openat.*\scat\s+/etc/hostname'
@@ -56,6 +109,24 @@ Kernel **modules** are pieces of the kernel loaded on demand. `lsmod` lists them
 [[lessons.exercises]]
 id = "sysctl-write"
 title = "Turn on forwarding"
+teach = '''
+The kernel has hundreds of switches you can change while it runs. `sysctl` reads and sets them:
+
+```
+$ sysctl vm.swappiness
+vm.swappiness = 60
+$ sudo sysctl -w vm.swappiness=10
+vm.swappiness = 10
+```
+
+- The name is a path with dots. `vm.swappiness` is the file `/proc/sys/vm/swappiness`.
+- `-w` writes. There are no spaces around the `=`.
+- It works at once, and it is gone after a reboot
+
+`net.ipv4.ip_forward` decides what happens to a packet that is meant for someone else. With `0`, the machine throws it away. With `1`, it passes the packet on, which makes it a router.
+
+**At work:** a VPN connects, but clients can't reach anything behind it. This switch is the first thing to check. In AWS, also turn off the **source/destination check** of that instance, or AWS drops the packets before they arrive.
+'''
 prompt = "Allow this machine to forward packets, like a router: set `net.ipv4.ip_forward` to `1`."
 hints = ["`sudo sysctl -w net.ipv4.ip_forward=1`"]
 setup = "sysctl -qw net.ipv4.ip_forward=0"
@@ -66,6 +137,24 @@ explain = "VPN servers, NAT gateways and Kubernetes nodes all need this. It is a
 [[lessons.exercises]]
 id = "sysctl-persist"
 title = "Make it permanent"
+teach = '''
+`sysctl -w` lasts until the next reboot. To keep a setting, write it into a file in `/etc/sysctl.d/`. These files are read at every boot:
+
+```
+$ echo 'vm.swappiness = 10' | sudo tee /etc/sysctl.d/80-memory.conf
+vm.swappiness = 10
+$ sudo sysctl -p /etc/sysctl.d/80-memory.conf
+vm.swappiness = 10
+```
+
+- The file must end in `.conf`
+- Files are read in order of their names, and the last one wins. A high number in front gives yours the last word.
+- `sysctl -p FILE` loads it now, so you find mistakes before the reboot
+
+Use a file of your own. If you edit one that came with a package, an update may get in your way.
+
+**At work:** write a comment above each setting: why, and since when. Blog posts are full of "performance settings" for kernels from ten years ago, and nobody dares to remove them later.
+'''
 prompt = "Create `/etc/sysctl.d/90-lab.conf` that sets `net.ipv4.conf.all.rp_filter` to `1`, and load it."
 hints = ["The file holds lines like `name = value`.", "`echo 'net.ipv4.conf.all.rp_filter = 1' | sudo tee /etc/sysctl.d/90-lab.conf`", "`sudo sysctl -p /etc/sysctl.d/90-lab.conf`"]
 setup = "rm -f /etc/sysctl.d/90-lab.conf; sysctl -qw net.ipv4.conf.all.rp_filter=0"
@@ -87,6 +176,28 @@ There is no "container" in the kernel. Container tools combine three features:
 [[lessons.exercises]]
 id = "unshare-uts"
 title = "Make a namespace"
+teach = '''
+A container is an ordinary process that gets to see less. The kernel does that with **namespaces**. There is one kind for each thing that can be hidden:
+
+- **PID**: which processes it sees
+- **network**: its own interfaces and ports
+- **mount**: its own files
+- **UTS**: its own hostname
+
+`unshare` starts a program in a new one:
+
+```
+$ sudo unshare --pid --fork --mount-proc ps -e
+    PID TTY          TIME CMD
+      1 ?        00:00:00 ps
+```
+
+In there, `ps` sees only itself, as PID 1. Outside it has an ordinary PID like every other process.
+
+The hostname is the easiest to try, because it is only one value.
+
+**At work:** this explains why `ps` on a container host shows the processes of every container. They all run on the same kernel. So a weakness in the kernel concerns every container on that server.
+'''
 prompt = "Start a program in its own **UTS** namespace (the one that holds the hostname), and change the hostname only there. Run: `sudo unshare --uts bash -c 'hostname inner; hostname'`. Then run `hostname` to see that yours didn't change."
 hints = ["Run the two commands one after the other."]
 ran = 'unshare\s+(.*\s)?(-\w*u\w*|--uts)\b'
@@ -97,6 +208,25 @@ explain = "Add `--net --pid --mount --fork` and you are most of the way to a con
 [[lessons.exercises]]
 id = "netns-look"
 title = "An empty network"
+teach = '''
+A new **network namespace** has a network of its own: interfaces, addresses, routes and firewall rules. Two containers can both use port 80, because each has its own port 80.
+
+It starts out empty. To give it a connection, tools add a **veth pair**, a virtual cable with two ends. On a full server you can make a namespace with a name (this practice machine doesn't allow it):
+
+```
+$ sudo ip netns add demo
+$ sudo ip netns exec demo ip -br addr
+lo      DOWN
+$ sudo ip netns del demo
+```
+
+- `ip netns exec NAME COMMAND` runs a command inside
+- One end of the cable goes in there, and the other is plugged into a bridge on the host
+
+`unshare --net` makes one without a name, just for a single command.
+
+**At work:** a minimal container has no `ss` and no `curl`, and you need to look at its network. Use the tools of the host: `sudo nsenter -t PID -n ss -tln`. That runs `ss` in the network of that process.
+'''
 prompt = "Run `ip link` inside a brand new **network** namespace. How many interfaces does it have?"
 hints = ["`sudo unshare --net ip link`"]
 answer = "echo 1; echo one"
@@ -106,6 +236,25 @@ explain = "Only `lo`, and it is down. Docker, Podman and Kubernetes start from e
 [[lessons.exercises]]
 id = "setcap-port"
 title = "A port below 1024, without root"
+teach = '''
+Only root may open ports below 1024. In the past, web servers were therefore started as root, with full power over the machine. **Capabilities** split that power into about forty pieces, and you hand out only the one you need:
+
+```
+$ getcap /usr/bin/ping
+/usr/bin/ping cap_net_raw=ep
+$ sudo setcap 'cap_net_admin=+ep' ./mytool
+$ getcap ./mytool
+./mytool cap_net_admin=ep
+```
+
+- `setcap` attaches a capability to a **program file**, and `getcap` shows it
+- `+ep` means that it is permitted, and switched on right away
+- `cap_net_bind_service` is the one for low ports
+
+Replacing the file with a new version removes the capability, so you have to set it again.
+
+**At work:** for a service, there is a better place. In the unit, write `User=web` and `AmbientCapabilities=CAP_NET_BIND_SERVICE`. That survives updates of the program.
+'''
 prompt = "`~/tinyweb` is a copy of Python. Give it only the capability `cap_net_bind_service`, so it can listen on low ports without running as root."
 hints = ["`setcap 'CAPABILITY=+ep' FILE`", "`sudo setcap 'cap_net_bind_service=+ep' ~/tinyweb`"]
 setup = "rm -f $H/tinyweb; cp $(readlink -f /usr/bin/python3) $H/tinyweb; chown student: $H/tinyweb"
@@ -116,6 +265,25 @@ explain = "If this program is broken into, the attacker can open low ports and n
 [[lessons.exercises]]
 id = "cgroup-limit"
 title = "Limit memory"
+teach = '''
+Namespaces decide what a process can **see**. Control groups, or **cgroups**, decide how much it can **use**. systemd puts each service in its own group, so it can set a limit for each:
+
+```
+$ sudo systemd-run --unit=report -p CPUQuota=20% gzip -k /srv/big.iso
+Running as unit: report.service
+$ systemctl show report -p CPUQuotaPerSecUSec
+CPUQuotaPerSecUSec=200ms
+```
+
+- `systemd-run` starts a command as a temporary service
+- `--unit` gives it a name
+- `-p` sets a property, the same as a line in a unit file
+- `CPUQuota=20%` is a fifth of one CPU, and `MemoryMax=` is the limit for memory
+
+Over the CPU limit, a process gets slower. Over the memory limit, it gets **killed**.
+
+**At work:** give each service on a shared server a `MemoryMax`. Then a leak takes down that one service, and not the database next to it. `systemd-cgtop` shows live who uses what.
+'''
 prompt = "Use `systemd-run` to start `sleep 500` as a background service named `capped`, with a memory limit of **50M**."
 hints = ["Set properties with `-p NAME=VALUE`. The property is `MemoryMax`.", "`sudo systemd-run --unit=capped -p MemoryMax=50M sleep 500`"]
 setup = "systemctl stop capped 2>/dev/null; systemctl reset-failed capped 2>/dev/null; true"

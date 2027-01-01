@@ -16,6 +16,25 @@ This lab has a small private network. You are `10.20.0.10`. A second machine, `w
 [[lessons.exercises]]
 id = "ip-addr"
 title = "Find your address"
+teach = '''
+A server can have several network cards, real or virtual. Linux calls each one an **interface**:
+
+```
+$ ip -br addr
+lo      UNKNOWN  127.0.0.1/8 ::1/128
+ens5    UP       10.4.1.23/24 fe80::8ff:feab:1/64
+docker0 DOWN     172.17.0.1/16
+```
+
+- `-br` is the brief form, with one line for each
+- The first column is the name, then the state, then the addresses
+- `lo` is the machine talking to itself
+- Names differ: `eth0`, `ens5` and `enp3s0` are all network cards
+
+The `/24` is the size of the network. With `/24`, all addresses that begin with `10.4.1.` are neighbours.
+
+**At work:** a cloud server doesn't know its public address. You only see the private one here, because the provider translates between the two outside of your machine. `ifconfig` is the old command, and it is often not installed any more.
+'''
 prompt = "Which network **interface** has the address `10.20.0.10`?"
 hints = ["`ip -br addr` gives one line per interface. Ignore anything after an `@`."]
 answer = "echo eth0"
@@ -25,6 +44,26 @@ explain = "`lo` is the loopback interface, which talks only to the machine itsel
 [[lessons.exercises]]
 id = "default-route"
 title = "Find the gateway"
+teach = '''
+For every packet, the kernel asks: which way? The answer is in the **routing table**:
+
+```
+$ ip route
+default via 10.4.1.1 dev ens5
+10.4.1.0/24 dev ens5 proto kernel scope link src 10.4.1.23
+10.8.0.0/16 via 10.4.1.9 dev ens5
+```
+
+- The second line: neighbours are reached directly
+- The third: for `10.8.*.*`, hand it to `10.4.1.9`, perhaps a VPN server
+- `default`: everything else goes to this address, the **gateway**
+
+The most specific line wins, so `/24` beats `/16`, and `default` comes last.
+
+To see which line is used for one address, ask: `ip route get 10.8.3.4`.
+
+**At work:** you connect to a VPN and lose the internet, or can't reach one network. Compare `ip route` before and after. In AWS there is a second table, on the subnet, and both have to be right.
+'''
 prompt = "What is the address of your **default gateway**?"
 hints = ["`ip route`, on the line that starts with `default`."]
 setup = "/usr/local/sbin/lab-net-up"
@@ -35,6 +74,24 @@ explain = "Anything that isn't local goes there. If you can reach your own netwo
 [[lessons.exercises]]
 id = "ping-host"
 title = "Can you reach it?"
+teach = '''
+`ping` sends a small packet and waits for the answer. It tells you whether a machine can be reached, and how far away it is in time:
+
+```
+$ ping -c 2 db1
+PING db1 (10.4.1.40) 56(84) bytes of data.
+64 bytes from db1 (10.4.1.40): icmp_seq=1 ttl=64 time=0.41 ms
+64 bytes from db1 (10.4.1.40): icmp_seq=2 ttl=64 time=0.38 ms
+
+2 packets transmitted, 2 received, 0% packet loss
+```
+
+- `-c 2` stops after two. Without it, `ping` goes on until Ctrl+C.
+- The first line also proves that the **name** was found
+- `time` is the trip there and back. Under 1 ms is next door, and 100 ms is another continent.
+
+**At work:** work your way outwards: first your gateway, then a machine in another network, then a name on the internet. Where it stops is where you look. Remember that many firewalls block `ping` and let everything else through.
+'''
 prompt = "Send exactly 3 pings to `web.lab`."
 hints = ["`ping -c 3 web.lab`"]
 setup = "/usr/local/sbin/lab-net-up; nft flush ruleset"
@@ -45,6 +102,23 @@ explain = "A reply proves the network path works. No reply proves less than you'
 [[lessons.exercises]]
 id = "add-address"
 title = "Add a second address"
+teach = '''
+One network card can have more than one address. Reading works as usual, and `add` or `del` changes things at once:
+
+```
+$ sudo ip addr add 10.4.1.80/24 dev ens5
+$ ip -br addr show ens5
+ens5    UP    10.4.1.23/24 10.4.1.80/24
+$ sudo ip addr del 10.4.1.80/24 dev ens5
+```
+
+- `dev` is followed by the name of the interface
+- Don't leave out the `/24`. Without it, the address belongs to a network of one.
+
+This is good for a test, because a reboot undoes it. A permanent address goes into the configuration, which is netplan on Ubuntu.
+
+**At work:** this is how two servers share one address. If the first fails, the second takes the address over, and clients notice little. In the cloud, the provider must know about it too. An address you only add inside the server gets no traffic.
+'''
 prompt = "Add the address `10.20.0.50/24` to `eth0`, as well as the one it has."
 hints = ["`ip addr add ADDRESS dev INTERFACE`, as root.", "`sudo ip addr add 10.20.0.50/24 dev eth0`"]
 setup = "/usr/local/sbin/lab-net-up; ip addr del 10.20.0.50/24 dev eth0 2>/dev/null; true"
@@ -67,6 +141,28 @@ Look at the listening address. `127.0.0.1:5432` accepts only local connections, 
 [[lessons.exercises]]
 id = "ss-listen"
 title = "What is listening?"
+teach = '''
+A server program opens a **port** and waits there. That is called listening. `ss` shows who is waiting where:
+
+```
+$ sudo ss -tlnp
+State  Local Address:Port  Process
+LISTEN       0.0.0.0:22    users:(("sshd",pid=812,fd=3))
+LISTEN     127.0.0.1:5432  users:(("postgres",pid=990,fd=6))
+```
+
+The real output has a few more columns. The letters mean:
+
+- `t` is TCP, `l` is listening, `n` is numbers and not names, `p` is the program
+- You need `sudo` to see other users' programs
+
+The address in front of the port decides **who** can connect:
+
+- `0.0.0.0` or `*`: anyone who can reach this machine
+- `127.0.0.1`: only programs on this machine
+
+**At work:** run this on any server before it goes live. Every line with `0.0.0.0` is a door. For each one, know why it is open. A database should rarely be on that list.
+'''
 prompt = "A program is listening on a port between 7000 and 7999. Which port?"
 hints = ["`sudo ss -tlnp` and look at the Local Address column."]
 setup = '''systemctl is-active -q mystery || systemd-run -q --unit=mystery --working-directory=/opt/lab/web python3 -m http.server 7443 --bind 127.0.0.1; sleep 0.7'''
@@ -77,6 +173,24 @@ explain = "It is bound to `127.0.0.1`, so no other machine can reach it. That is
 [[lessons.exercises]]
 id = "nc-port"
 title = "Test a port"
+teach = '''
+`ping` tells you that a machine is there. `nc` tells you whether a **port** on it is open, and that is what your application cares about:
+
+```
+$ nc -zv db1 5432
+Connection to db1 (10.4.1.40) 5432 port [tcp/postgresql] succeeded!
+$ nc -zv db1 3306
+nc: connect to db1 (10.4.1.40) port 3306 (tcp) failed: Connection refused
+```
+
+- `-z` only tests the connection and sends nothing
+- `-v` prints the result
+- `-w 3` gives up after 3 seconds, which helps when nothing answers at all
+
+Three results, three meanings: **succeeded** is fine, **refused** means that nothing is listening, and **timed out** means that something on the way swallows the packets.
+
+**At work:** test from the machine that has the problem, not from your laptop. In AWS, a timeout nearly always means a security group. "Refused" proves that the network path works, so look at the service.
+'''
 prompt = "Test whether port **80** is open on `web.lab`, using `nc` without sending any data."
 hints = ["`-z` only checks the connection, `-v` tells you the result.", "`nc -zv web.lab 80`"]
 setup = "/usr/local/sbin/lab-net-up; systemctl start lab-web; nft flush ruleset"
@@ -87,6 +201,27 @@ explain = "**Refused** means the machine answered but nothing listens there. A *
 [[lessons.exercises]]
 id = "curl-status"
 title = "Ask the API"
+teach = '''
+`curl` makes a web request from the command line. It shows exactly what the server sends, with no browser and no cache in between:
+
+```
+$ curl -s http://app1:8080/version
+{"name": "orders", "version": "4.2.0"}
+```
+
+- `-s` leaves out the progress meter
+- `-i` adds the response headers
+- `-v` shows everything, including the connection and the certificate
+
+Many services have an address just for checks, often `/health` or `/status`. The answer is usually **JSON**: names and values in braces. `jq` picks one out:
+
+```
+$ curl -s http://app1:8080/version | jq .version
+"4.2.0"
+```
+
+**At work:** the site is down for users. Ask the application itself first, from its own server. If that works, go one step out to the load balancer, and then to the public name. The step that fails is where the problem is.
+'''
 prompt = "Fetch `http://web.lab/status.json`. What is the value of `status`?"
 hints = ["`curl http://web.lab/status.json`"]
 setup = "/usr/local/sbin/lab-net-up; systemctl start lab-web; nft flush ruleset"
@@ -97,6 +232,28 @@ explain = "Pipe it to `jq .status` to pull out one field. `curl -I` shows only t
 [[lessons.exercises]]
 id = "curl-code"
 title = "Just the status code"
+teach = '''
+Each answer from a web server starts with a number. Its first digit tells you whose problem it is:
+
+- `2xx`: it worked
+- `3xx`: go to another address
+- `4xx`: the **request** is wrong. `401` is not logged in, `403` is not allowed, `404` is not found.
+- `5xx`: the **server** has a problem. `502` and `504` come from a proxy that got no good answer from the application behind it.
+
+To print only the number:
+
+```
+$ curl -s -o /dev/null -w '%{http_code}\n' http://app1/
+200
+```
+
+- `-o /dev/null` throws the page away
+- `-w` prints what you ask for, here the code. `\n` ends the line.
+
+`-w '%{time_total}\n'` prints how long it took, in seconds.
+
+**At work:** a 502 from a load balancer doesn't mean that the load balancer is broken. It means that the application behind it isn't answering. Start there.
+'''
 prompt = "Request `http://web.lab/missing`. What **HTTP status code** does it return?"
 hints = ["`curl -I` shows the headers.", "`curl -s -o /dev/null -w '%{http_code}\\n' http://web.lab/missing`"]
 setup = "/usr/local/sbin/lab-net-up; systemctl start lab-web; nft flush ruleset"
@@ -117,6 +274,27 @@ Programs look up a name in `/etc/hosts` first and then in DNS. The order is set 
 [[lessons.exercises]]
 id = "hosts-entry"
 title = "Name a machine"
+teach = '''
+Before a program can connect to a name, the name has to become an address. Linux looks in the file `/etc/hosts` first, and normally asks DNS only when it finds nothing there:
+
+```
+127.0.0.1    localhost
+10.4.1.40    db1 db1.internal
+```
+
+The address comes first, then one or more names. A change works right away, with no restart.
+
+Test with `getent`, which looks names up the way programs do:
+
+```
+$ getent hosts db1
+10.4.1.40       db1 db1.internal
+```
+
+Root owns the file, so add a line with `echo ... | sudo tee -a /etc/hosts`. Don't forget the `-a`.
+
+**At work:** before you move a website, put its name with the **new** address in your own hosts file. You can test the new server under the real name while everybody else still uses the old one. Then remove the line again.
+'''
 prompt = "Make the name `db.lab` resolve to `10.20.0.1` on this machine, then check it with `getent hosts db.lab`."
 hints = ["Add a line to `/etc/hosts`: address first, then name.", "`echo '10.20.0.1 db.lab' | sudo tee -a /etc/hosts`"]
 setup = "grep -v 'db\\.lab' /etc/hosts > /tmp/h; cat /tmp/h > /etc/hosts; rm /tmp/h"
@@ -128,6 +306,26 @@ explain = "A forgotten `/etc/hosts` line is behind many \"it works for everyone 
 [[lessons.exercises]]
 id = "tcpdump-capture"
 title = "Watch the packets"
+teach = '''
+When two sides blame each other, look at the packets. `tcpdump` shows what really goes over the wire:
+
+```
+$ sudo tcpdump -i ens5 -n -c 3 port 5432
+10.4.1.23.41022 > 10.4.1.40.5432: Flags [S], seq 31, length 0
+10.4.1.40.5432 > 10.4.1.23.41022: Flags [S.], seq 77, ack 32, length 0
+10.4.1.23.41022 > 10.4.1.40.5432: Flags [.], ack 1, length 0
+```
+
+- `-i` is the interface, `-n` prints numbers, `-c 3` stops after three packets
+- `port 5432` is the filter. Without one, you drown in packets.
+- `-w FILE` saves them, and `-r FILE` reads them back
+
+`[S]` means "may I?", `[S.]` means "yes" and `[.]` means "good". Only `[S]`, again and again, means that nobody answers.
+
+On this practice machine, add `-Z root` when you save to a file, so that `tcpdump` may write it.
+
+**At work:** capture on **both** ends. If a packet leaves one and never arrives at the other, it is the network between them, and now you can prove it.
+'''
 prompt = "Capture 4 packets of traffic to or from port 80 into `/tmp/web.pcap`. The capture has to be running while you make a request, so start it in the background and then use `curl`."
 hints = ["`-i eth0` picks the interface, `-c 4` stops after four, `-w FILE` saves them.", "`sudo tcpdump -i eth0 -c 4 -w /tmp/web.pcap port 80 &`, then `curl http://web.lab/`"]
 setup = "rm -f /tmp/web.pcap; /usr/local/sbin/lab-net-up; systemctl start lab-web; nft flush ruleset"
@@ -147,6 +345,28 @@ intro = '''
 [[lessons.exercises]]
 id = "cert-expiry"
 title = "Which certificate runs out first?"
+teach = '''
+An HTTPS certificate is only valid for a limited time. When it runs out, every browser and every client refuses to connect, from one second to the next. `openssl` reads the dates:
+
+```
+$ openssl x509 -noout -subject -enddate -in api.crt
+subject=CN=api.example.com
+notAfter=Mar  3 09:00:00 2027 GMT
+```
+
+- `x509` is the format of certificates
+- `-in` is the file
+- `-noout` leaves out the long block of encoded text
+- `-enddate` prints the end, and `-subject` prints who it is for
+
+For a server that is running, ask the server:
+
+```
+$ openssl s_client -connect api.example.com:443 </dev/null | openssl x509 -noout -enddate
+```
+
+**At work:** expired certificates still cause large outages, even at big companies. Automatic renewal helps, but watch the date from the **outside** as well. The renewal can work while the service still uses the old file.
+'''
 prompt = "`~/certs` holds the certificates of three services: `shop.crt`, `mail.crt` and `vpn.crt`. One of them expires within days and has to be renewed today. Which file is it?"
 tools = ["openssl x509 -noout -enddate -in FILE"]
 hints = ["`openssl x509 -noout -enddate -in ~/certs/shop.crt` shows when that one ends.", "Do the same for the other two and compare. `date` shows today."]
@@ -160,6 +380,21 @@ explain = "For monitoring, `openssl x509 -checkend 1209600` fails when a certifi
 [[lessons.exercises]]
 id = "cert-names"
 title = "Works for one name, not the other"
+teach = '''
+A certificate lists the names it is valid for. If the name in the address bar isn't on that list, the browser shows a warning, though the certificate is otherwise fine. The list is called **Subject Alternative Name**:
+
+```
+$ openssl x509 -noout -ext subjectAltName -in api.crt
+X509v3 Subject Alternative Name:
+    DNS:api.example.com, DNS:status.example.com
+```
+
+- Each name has to be there on its own. `example.com` doesn't include `www.example.com`.
+- A wildcard, `*.example.com`, covers one level: `www`, but not `a.b.example.com`
+- The older `CN` field in the subject is ignored by browsers today
+
+**At work:** you add a new name in DNS and it points to the right server, and users still get a warning. DNS and certificates are separate. Write down both as steps whenever you add a name.
+'''
 prompt = "Browsers accept `https://shop.example.lab` but warn about one other name that uses the same certificate, `~/web.crt`. The site is reached as `shop.example.lab`, `www.example.lab` and `api.example.lab`. Which of the three is **missing** from the certificate?"
 tools = ["openssl x509 -noout -ext subjectAltName -in FILE"]
 hints = ["The names a certificate covers are in its `subjectAltName`.", "`openssl x509 -noout -ext subjectAltName -in ~/web.crt`"]

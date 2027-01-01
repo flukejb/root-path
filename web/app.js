@@ -43,7 +43,7 @@ function markdown(text) {
       if (lines[0].startsWith("## ")) { out.push(el("h2", {}, inline(lines.shift().slice(3)))); if (!lines.length) continue; }
       if (lines.every((l) => l.startsWith("- "))) out.push(el("ul", {}, lines.map((l) => el("li", {}, inline(l.slice(2))))));
       else if (lines.every((l) => /^\d+\. /.test(l))) out.push(el("ol", {}, lines.map((l) => el("li", {}, inline(l.replace(/^\d+\. /, ""))))));
-      else out.push(el("p", {}, inline(lines.join(" "))));
+      else out.push(el("p", { class: lines[0].startsWith("**At work:**") && "work" }, inline(lines.join(" "))));
     }
   });
   return out;
@@ -359,9 +359,10 @@ function drawExercise() {
   current.next = el("div", { class: "go" });
   const note = el("span", { class: "saved", role: "status" });
   const prev = before(ex);
-  const goal = lesson.learn?.objectives.find((g) => g.by.includes(ex.id));
 
   const task = el("div", { class: "pane", id: "pane-task", role: "tabpanel", "aria-labelledby": "tab-task" },
+    el("div", { class: "teach" }, markdown(ex.teach)),
+    el("h2", { class: "turn" }, "Your turn"),
     el("div", { class: "prompt" }, markdown(ex.prompt)),
     current.goals.length > 0 && el("section", { class: "goals" }, el("h2", {}, "Objectives"), el("ul", {}, current.goals)),
     ex.tools.length > 0 && el("div", { class: "useful" }, el("span", {}, "Useful here"), ex.tools.map((t) => el("code", {}, t))),
@@ -369,9 +370,7 @@ function drawExercise() {
     current.feedback, current.hints,
     el("div", { class: "tools" }, current.hintButton,
       el("button", { onclick: showSolution }, "Show solution"),
-      el("button", { onclick: startOver, title: "Put the files and services for this exercise back to how they started" }, "Start over")),
-    el("details", { class: "fold" }, el("summary", {}, `Guide: ${lesson.title}`),
-      el("div", {}, markdown(lesson.intro), lesson.learn && el("p", {}, el("a", { href: `#/learn/${lesson.id}` }, "Open the full lesson")))));
+      el("button", { onclick: startOver, title: "Put the files and services for this exercise back to how they started" }, "Start over")));
   const notes = el("div", { class: "pane", id: "pane-notes", role: "tabpanel", "aria-labelledby": "tab-notes", hidden: true },
     el("label", { htmlFor: "notes" }, `Notes on "${lesson.title}"`),
     el("textarea", {
@@ -387,7 +386,7 @@ function drawExercise() {
   const commands = el("div", { class: "pane", id: "pane-commands", role: "tabpanel", "aria-labelledby": "tab-commands", hidden: true }, commandGuide(lesson.learn && lesson));
   const panes = { task, commands, notes };
   const names = Object.keys(panes);
-  const tabs = Object.entries({ task: "Task", commands: "Commands", notes: "Notes" }).map(([name, label]) => el("button", {
+  const tabs = Object.entries({ task: "Learn and do", commands: "Commands", notes: "Notes" }).map(([name, label]) => el("button", {
     role: "tab", id: `tab-${name}`, "aria-controls": `pane-${name}`, "aria-selected": String(name === "task"), tabIndex: name === "task" ? 0 : -1,
     onclick: () => pick(name),
     onkeydown: (e) => {
@@ -410,7 +409,7 @@ function drawExercise() {
     el("div", { class: "sheet-head" }, el("p", {}, `Exercise ${lesson.exercises.indexOf(ex) + 1} of ${lesson.exercises.length}`,
       lesson.learn && [" for the lesson ", el("a", { href: `#/learn/${lesson.id}` }, lesson.learn.title)]),
       el("h1", {}, ex.title),
-      goal && el("p", { class: "aim" }, el("strong", {}, "You practise: "), ...inline(goal.text[0].toLowerCase() + goal.text.slice(1))), el("div", { class: "tabs", role: "tablist" }, tabs)),
+      el("div", { class: "tabs", role: "tablist" }, tabs)),
     el("div", { class: "scroll" }, task, commands, notes),
     el("div", { class: "foot" }, prev ? el("a", { class: "button", href: `#/x/${prev.id}` }, "Previous") : el("span"), current.next));
   drawOutline();

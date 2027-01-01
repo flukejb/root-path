@@ -12,6 +12,25 @@ intro = '''
 [[lessons.exercises]]
 id = "whoami"
 title = "Ask who you are"
+teach = '''
+Every process on Linux runs **as a user**, and that user decides what it can read, change and stop. So "permission denied" always comes down to one question: who am I right now?
+
+The gray boxes show examples from other servers. You don't need to type them in.
+
+```
+$ whoami
+student
+$ id
+uid=1000(student) gid=1000(student) groups=1000(student),4(adm),27(sudo),999(systemd-journal)
+```
+
+`whoami` gives the name. `id` gives the full picture, and the groups matter most:
+
+- `sudo` lets you run commands as root
+- `adm` and `systemd-journal` let you read system logs without `sudo`
+
+**At work:** a script runs fine by hand and fails in cron or a pipeline. Put `id` on its first line. Very often it runs as a different user than you think.
+'''
 prompt = "Run the command that prints your username. It reads like the question: `whoami`."
 hints = ["Click in the terminal, type `whoami`, press Enter."]
 ran = '^whoami$'
@@ -21,6 +40,19 @@ explain = "Every process on Linux runs as some user. `whoami` tells you which on
 [[lessons.exercises]]
 id = "pwd"
 title = "Find your current folder"
+teach = '''
+Every process also has a **current folder**. Any path that doesn't start with `/` is read from there, so the same command can hit different files depending on where it runs.
+
+```
+$ pwd
+/home/student
+```
+
+- `/home/student` is an **absolute** path. It means the same thing everywhere.
+- `logs/app.log` is a **relative** path. It means "from where I am now".
+
+**At work:** `rm -rf logs/*` is harmless in one folder and an outage in another. Run `pwd` first. In cron jobs and services, use absolute paths, because they don't start in the folder you tested from.
+'''
 prompt = "Print the full path of the folder you are in. The command is short for **p**rint **w**orking **d**irectory."
 hints = ["Three letters.", "`pwd`"]
 ran = '^pwd\b'
@@ -30,6 +62,22 @@ explain = "Paths start at `/`, the root of the whole filesystem. `/home/student`
 [[lessons.exercises]]
 id = "hostname-answer"
 title = "Name this machine"
+teach = '''
+The name in your prompt is only text, and a server can be cloned with its old name still on it. Ask the machine itself:
+
+```
+$ hostname
+web-03
+$ hostname -I
+10.4.1.23
+$ uname -r
+6.17.0-22-generic
+```
+
+`hostname -I` (capital i) lists its IP addresses, and `uname -r` shows the kernel it is running. With the name and the address you can match the shell in front of you to the right instance in your cloud console.
+
+**At work:** before you restart or delete anything, run `hostname`. With six SSH windows open, this is how you avoid restarting production instead of staging.
+'''
 prompt = "What is the name of the machine you are logged in to? Use `hostname`, then type the name in the box below."
 hints = ["It is also in your prompt, after the `@`."]
 answer = "hostname"
@@ -39,6 +87,26 @@ explain = "When you have six SSH windows open, the hostname in the prompt is wha
 [[lessons.exercises]]
 id = "ls-root"
 title = "Look at the top of the tree"
+teach = '''
+Linux has no drive letters. Everything hangs off one root folder, `/`, and nearly every distribution lays it out the same way. Learn these and you can find your way around a server you have never seen:
+
+- `/etc`: configuration, as plain text
+- `/var`: data that grows, such as logs, databases and caches
+- `/usr`: installed programs
+- `/opt` and `/srv`: software and data your own team added
+- `/home` and `/root`: people's files, and root's own
+- `/tmp`: scratch space, often emptied at boot. Never keep anything here
+- `/proc` and `/sys`: not on disk at all. The kernel answers when you read them
+
+`ls FOLDER` lists a folder without going there:
+
+```
+$ ls /srv
+conf
+```
+
+**At work:** the disk is full? Start in `/var`. Wondering how something is set up? `/etc`. Looking for the app somebody else installed? `/opt` and `/srv`.
+'''
 prompt = "List the contents of the root folder, `/`."
 hints = ["`ls` takes the folder as an argument.", "`ls /`"]
 ran = '^ls\s+(-\w+\s+)*/$'
@@ -48,6 +116,25 @@ explain = "`/etc` holds configuration, `/var` holds data that changes (logs live
 [[lessons.exercises]]
 id = "cd-log"
 title = "Go to the log folder"
+teach = '''
+`cd` moves you, and a few short forms save a lot of typing:
+
+- `cd ..` goes up one level
+- `cd -` jumps back to the folder you were in before
+- `cd` alone takes you home
+
+`/var/log` is the folder you will visit most when something breaks. On Ubuntu, look for:
+
+- `syslog`: general messages from the system and its services
+- `auth.log`: logins, SSH attempts and every use of `sudo`
+- `apt/history.log`: which packages changed, and when
+- `journal/`: systemd's own log. It isn't text, so you read it with `journalctl`
+- a folder for each big service, such as `nginx/`
+
+Small or new installs, like this practice machine, may only have the journal and no `syslog`.
+
+**At work:** "it broke last night" is often answered by `apt/history.log`. Automatic updates run at night.
+'''
 prompt = "Change to `/var/log`, then run `pwd` to prove you got there."
 hints = ["`cd` changes folder.", "`cd /var/log` and then `pwd`"]
 check = '''awk -F'\t' '$1==0 && $3=="/var/log" && $4 ~ /^pwd/ {f=1} END {exit !f}' /var/lib/lab/history'''
@@ -57,6 +144,22 @@ explain = "`cd` prints nothing when it works. Silence means success for most Lin
 [[lessons.exercises]]
 id = "ls-hidden"
 title = "See hidden files"
+teach = '''
+`ls` gives you names. `ls -l` gives you what you need to debug. Read a line from left to right:
+
+```
+-rw-r--r-- 1 student student 3790 Dec 31 06:09 .bashrc
+```
+
+- `-` is the type: `-` file, `d` folder, `l` link
+- `rw-r--r--` is who may do what: **owner**, then **group**, then **everyone else**. Here the owner can read and write, and the rest can only read.
+- `student student` is the owner and the group
+- `3790` is the size in bytes, then the time of the last change
+
+Names that start with a dot are left out until you add `-a`. They hold a lot of what you care about: `.ssh`, `.env`, `.bashrc`, `.git`.
+
+**At work:** an app can't read its config file. Compare the owner and the three permission groups with the user the app runs as. That solves most of these cases.
+'''
 prompt = "Files whose names start with a dot are hidden from plain `ls`. List **all** files in your home folder in **long** format."
 hints = ["You need two options: `-l` for long and `-a` for all.", "Options can be combined: `ls -la ~`"]
 ran = '^ls\s+(?=.*-\w*l)(?=.*(-\w*[aA]|--all|--almost-all))'
@@ -66,6 +169,24 @@ explain = "Each line shows permissions, link count, owner, group, size, time and
 [[lessons.exercises]]
 id = "what-changed"
 title = "What changed last night?"
+teach = '''
+Something worked yesterday and doesn't today, so something changed. `ls` can put the newest first:
+
+```
+$ ls -lat /etc/myapp
+drwxr-xr-x 2 app  app  4096 Dec 31 02:14 .
+-rw-r--r-- 1 app  app   118 Dec 31 02:14 tls.conf
+-rw-r--r-- 1 app  app   902 Nov 12 09:30 app.conf
+```
+
+- `-t` sorts by time, newest at the top
+- `-a` matters here, because the changed file may be a hidden one
+- `-l` shows the time and the owner
+
+Here `tls.conf` changed at 02:14, and nobody works at 02:14. That points to an automatic job, such as a certificate renewal.
+
+**Careful:** this is the time of the last change to the content, and tools like `cp -p`, `rsync -a` or `touch` can set it to anything. Take it as a strong clue, not as proof.
+'''
 prompt = "The site went down and everybody says they touched nothing. One file in `~/site-config` was changed after all the others. What is it called?"
 hints = ["`ls` can sort by time.", "Is `ls` showing you every file? Names that start with a dot are hidden.", "`ls -lat ~/site-config`"]
 setup = '''rm -rf $H/site-config; mkdir $H/site-config; cd $H/site-config; n=40; for f in app.conf cache.conf db.conf routes.conf tls.conf workers.conf .htaccess; do echo "# $f" > $f; touch -d "$n days ago" $f; n=$((n-4)); done; echo "DB_HOST=10.0.9.9" > .env; touch -d "9 hours ago" .env; chown -R student: .'''
@@ -84,6 +205,23 @@ intro = '''
 [[lessons.exercises]]
 id = "link-chain"
 title = "Follow it to the end"
+teach = '''
+A **symbolic link** is a small file that only holds a path to somewhere else. Open the link and you get the target.
+
+```
+$ ls -l /srv/app/current
+lrwxrwxrwx 1 root root 14 Dec 30 18:02 /srv/app/current -> releases/v1.41
+```
+
+The leading `l` and the arrow show that it is a link. `ls -l` shows only **one** step, and the target may be a link too. This follows them all to the real file:
+
+```
+$ readlink -f /srv/app/current
+/srv/app/releases/v1.41
+```
+
+**At work:** many deploy tools keep every release in its own folder and point `current` at one of them. Going back a version means moving the link. It is also a trap: some editors and `sed -i` replace the link with a plain file, and the next deploy then changes nothing.
+'''
 prompt = "A colleague tells you to edit `~/live.conf`. It is a link to a link to a link. What is the full path of the **real file** at the end?"
 tools = ["ls -l FILE", "readlink -f FILE"]
 hints = ["`ls -l ~/live.conf` shows only the first step.", "`readlink -f ~/live.conf`"]
@@ -95,6 +233,26 @@ explain = "Ubuntu uses chains like this itself: `/etc/alternatives` decides whic
 [[lessons.exercises]]
 id = "wrong-version"
 title = "The wrong version keeps running"
+teach = '''
+When you type a command, the shell looks through a list of folders, in order, and runs the **first** match. That list is `$PATH`:
+
+```
+$ echo $PATH
+/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+```
+
+If two copies of a program exist, the folder that comes first wins. See every match with:
+
+```
+$ type -a python3
+python3 is /usr/local/bin/python3
+python3 is /usr/bin/python3
+```
+
+The top line is the one that runs. To pick another one, type its full path, which skips the search.
+
+**At work:** "works in my shell, `command not found` in cron". Cron uses a much shorter `$PATH` than your login shell. Use full paths in cron jobs and service files.
+'''
 prompt = "Version 2 of `lab-backup` was installed yesterday, but typing `lab-backup` still prints version 1. There are two copies on this machine. Run **version 2** once, without changing or deleting anything."
 tools = ["type -a NAME"]
 hints = ["`type -a lab-backup` lists every copy the shell can find, in the order it looks.", "Give the full path of a program and the shell skips the search."]
@@ -118,6 +276,22 @@ Servers often have no browser and no internet. The answers are already installed
 [[lessons.exercises]]
 id = "find-the-tool"
 title = "Which tool does this?"
+teach = '''
+You often know **what** you want to do, but not what the command is called. Every manual page has a one-line summary, and `man -k` searches them all, even with no internet:
+
+```
+$ man -k "used memory"
+free (1)             - Display amount of free and used memory in the system
+```
+
+- Search with words from the job, not the name of a tool
+- Too many results? Use a longer phrase in quotes. None? Try one word, or another word for it.
+- The number is the section: `1` is commands, `5` is file formats, `8` is admin tools
+
+Then open the page with `man free`. Inside it, `/word` searches, `n` goes to the next match and `q` leaves.
+
+**At work:** `man passwd` explains the command that changes a password. `man 5 passwd` explains the file `/etc/passwd`, field by field. When your question is about a config file, try section 5.
+'''
 prompt = "A disk won't unmount because some **process** is still **using** files on it. One command on this machine finds the culprit, but you don't know its name. Search the manual summaries. What is the command called?"
 tools = ["man -k \"some words\""]
 hints = ["`man -k` searches for the words you give it. Try the words in bold in the task.", "Put quotes around a search of more than one word: `man -k 'processes using'`"]
@@ -128,6 +302,26 @@ explain = "The number in brackets is the manual section: 1 is commands, 5 is fil
 [[lessons.exercises]]
 id = "ls-by-size"
 title = "Put the options together"
+teach = '''
+Nobody remembers every option. The skill is finding the right one quickly:
+
+```
+$ ls --help | less
+```
+
+`less` shows long output one page at a time. Type `/newest` and press Enter to jump to that word:
+
+```
+  -t
+          Sort by modification time (the 'mtime' in the inode), newest first.
+```
+
+`n` goes to the next match, `N` goes back and `q` leaves. The same keys work in `man`, so this is worth learning once.
+
+Single-letter options join together: `ls -l -t -r` is the same as `ls -ltr`. Case matters, so `-S` and `-s` are different options.
+
+**At work:** `ls -ltr` in a log folder is a habit worth having. It sorts by time in **r**everse, so the newest file ends up at the bottom, right above your prompt.
+'''
 prompt = "List `/usr/bin` in long format, sorted by **size**, with sizes in units people can read (`12M`, not `12582912`), and the **largest at the bottom** so it's still on screen when the list ends. Look the options up in `ls --help`."
 hints = ["You need four options: long, human-readable, sort by size, reverse.", "`ls -lhSr /usr/bin`"]
 ran = '''^ls\b(?=.*\s-\w*l)(?=.*(\s-\w*h|--human-readable))(?=.*(\s-\w*S|--sort=size))(?=.*(\s-\w*r|--reverse)).*\s/usr/bin/?(\s|$)'''
@@ -137,6 +331,29 @@ explain = "Single-letter options can be joined in any order. Case matters: `-S` 
 [[lessons.exercises]]
 id = "sudo-cd"
 title = "Why does sudo cd fail?"
+teach = '''
+Most commands are **programs**: files on disk, like `/usr/bin/ls`. A few are part of the shell itself. `type` tells you which is which:
+
+```
+$ type hostname
+hostname is /usr/bin/hostname
+$ type export
+export is a shell builtin
+```
+
+This matters because `sudo` starts a **new program** as root. It can't reach into the shell you are already using. Two things people trip over:
+
+- Shell commands have no file on disk for `sudo` to start
+- In `sudo echo hi > /etc/motd`, your **own** shell opens the file before `sudo` even runs, so you get "Permission denied"
+
+The usual fix for the second one lets a program running as root do the writing:
+
+```
+$ echo hi | sudo tee /etc/motd
+```
+
+**At work:** that redirect problem shows up in setup scripts all the time. Now you know why `tee` is in so many of them.
+'''
 prompt = "`sudo cd /root` doesn't work, on any Linux. `sudo` can only start **programs**, so what does the shell say `cd` is? Type its two-word answer below."
 hints = ["`type` tells you what kind of command something is.", "`type cd`"]
 accept = ["shell builtin", "a shell builtin", "cd is a shell builtin", "builtin", "shell built-in"]

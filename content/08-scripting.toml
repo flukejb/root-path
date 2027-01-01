@@ -16,6 +16,26 @@ intro = '''
 [[lessons.exercises]]
 id = "exit-code"
 title = "Success or failure?"
+teach = '''
+Every command reports back with a number when it ends, the **exit code**. `0` means success, and anything else is a failure. The shell keeps the last one in `$?`:
+
+```
+$ ls /etc/hostname
+/etc/hostname
+$ echo $?
+0
+$ ls /nope
+ls: cannot access '/nope': No such file or directory
+$ echo $?
+2
+```
+
+`$?` belongs to the **last** command only. After the `echo`, it holds the code of `echo`, so read it right away.
+
+What the numbers mean is up to each command, and `man` lists them. Two come from the shell: `127` is "command not found" and `126` is "found, but can't be run".
+
+**At work:** pipelines, cron and systemd don't read your messages. They look only at this number. A script that prints "FAILED" and ends with 0 shows up as green.
+'''
 prompt = "Run `grep root /etc/hostname`, then print its exit code with `echo $?`. What is the code?"
 hints = ["`$?` changes after every command, so print it straight away."]
 answer = "grep -q root /etc/hostname; echo $?"
@@ -25,6 +45,27 @@ explain = "`grep` returns 1 for \"no match\" and 2 for a real error. `cmd && nex
 [[lessons.exercises]]
 id = "command-subst"
 title = "Dated file names"
+teach = '''
+`$(command)` runs a command and puts its output right into your line:
+
+```
+$ echo "This is $(hostname)"
+This is web1
+$ tar -czf "etc-$(hostname).tar.gz" /etc
+```
+
+The shell runs the inner command first, and then the line with the result filled in.
+
+`date` can print any format you like after a `+`:
+
+- `date +%F` gives `2027-01-04`
+- `date +%H%M` gives `1530`
+- `date +%F_%H%M` gives both
+
+Older scripts use backquotes for the same thing. `$( )` is easier to read.
+
+**At work:** put the date in the name of every backup and export, in this order. They sort by themselves and never overwrite each other. In a crontab, write `\%` for each `%`, because cron gives `%` a meaning of its own.
+'''
 prompt = "Create an empty file in your home folder called `backup-` followed by today's date, such as `backup-2026-01-31`. Let `date` supply the date."
 hints = ["`date +%F` prints the date in that format.", "`touch ~/backup-$(date +%F)`"]
 setup = "rm -f $H/backup-*"
@@ -36,6 +77,26 @@ explain = "Year-month-day order also sorts correctly by name, which is why logs 
 [[lessons.exercises]]
 id = "export-var"
 title = "Pass it on"
+teach = '''
+A variable normally exists only in your own shell. Programs you start don't see it, until you `export` it:
+
+```
+$ COLOR=blue
+$ bash -c 'echo "color is $COLOR"'
+color is
+$ export COLOR
+$ bash -c 'echo "color is $COLOR"'
+color is blue
+```
+
+- No spaces around the `=`
+- `COLOR=blue command` sets it for that one command only
+- `env` lists everything that is passed on
+
+It goes only one way. A program gets a **copy**, and can't change a variable in the shell that started it.
+
+**At work:** an app works in your terminal and fails as a service, because you have `DATABASE_URL` in your `.bashrc`. A service never reads that file. Give it the variable with `Environment=` or `EnvironmentFile=` in its unit.
+'''
 prompt = "Set a variable `STAGE` to `qa` so programs you start can see it. Prove it with `bash -c 'echo $STAGE'`."
 hints = ["A plain assignment stays in your shell. `export` shares it.", "`export STAGE=qa`"]
 ran = '''bash -c .*STAGE'''
@@ -67,6 +128,26 @@ Scripts receive arguments as `$1`, `$2` and so on. `"$@"` is all of them and `$#
 [[lessons.exercises]]
 id = "script-args"
 title = "A script with an argument"
+teach = '''
+A script is a text file with commands. What you type after its name arrives in numbered variables:
+
+```
+$ cat size.sh
+#!/bin/bash
+echo "Checking $1"
+du -sh "$1"
+$ ./size.sh /var/log
+Checking /var/log
+17M	/var/log
+```
+
+- `$1` is the first word, `$2` the second, and `$#` is how many there are
+- The first line, `#!/bin/bash`, says which program reads the script
+- Put `"$1"` in quotes, so that a value with a space stays in one piece
+- Make the file executable with `chmod +x size.sh`
+
+**At work:** `"${1:?usage: size.sh FOLDER}"` stops with that message when the argument is missing. Without it, `"$1"` is simply empty, and `rm -rf "$1/"` becomes `rm -rf /`.
+'''
 prompt = "Write `~/greet.sh` so that `~/greet.sh Ana` prints exactly `Hello, Ana`. Make it executable."
 hints = ["`$1` is the first argument.", "The file needs two lines: `#!/bin/bash` and `echo \"Hello, $1\"`", "Don't forget `chmod +x ~/greet.sh`"]
 setup = "rm -f $H/greet.sh"
@@ -80,6 +161,28 @@ explain = "The checker ran your script with a different name, to be sure it uses
 [[lessons.exercises]]
 id = "script-if"
 title = "Make a decision"
+teach = '''
+`if` runs a test and chooses what to do:
+
+```
+#!/bin/bash
+if [[ -f /etc/debian_version ]]; then
+  echo "Debian or Ubuntu"
+elif [[ -f /etc/redhat-release ]]; then
+  echo "Red Hat family"
+else
+  echo "unknown"
+  exit 1
+fi
+```
+
+- `-f` is true for an ordinary file, `-d` for a folder and `-e` for anything that exists
+- The spaces inside `[[ ]]` are required
+- The tests are tried from top to bottom, and the first that is true wins
+- `exit 1` ends the script and reports a failure. Without an `exit`, it reports the code of its last command.
+
+**At work:** `if` also takes any command, and looks at its exit code: `if systemctl is-active -q nginx; then ...`. You don't need to read and compare its text.
+'''
 prompt = '''Write `~/check.sh` that takes a path and:
 
 - prints `file` if it is a regular file
@@ -110,6 +213,31 @@ explain = "Setting the exit code makes your script usable by others: `check.sh /
 [[lessons.exercises]]
 id = "loop-rename"
 title = "Rename in bulk"
+teach = '''
+`for` does the same thing for each item in a list. Usually the list is a pattern for file names:
+
+```
+$ for f in *.txt; do echo "$f"; done
+my notes.txt
+todo.txt
+```
+
+The variable `f` holds one name at a time. You can cut a piece off its end:
+
+```
+$ f=todo.txt
+$ echo "${f%.txt}"
+todo
+$ echo "${f%.txt}.md"
+todo.md
+```
+
+`%.txt` removes that ending if it is there.
+
+First write the loop with `echo` in front of the real command. It prints what **would** happen. When the lines look right, take the `echo` out.
+
+**At work:** if no file matches, the loop still runs once, with the pattern itself as the name. In a script, put `shopt -s nullglob` before the loop, and then it doesn't run at all.
+'''
 prompt = "Rename every `.jpeg` file in `~/photos` to `.jpg`. In a loop, `${f%.jpeg}` is the name with that ending removed."
 hints = ["`for f in ~/photos/*.jpeg; do ... done`", "`for f in ~/photos/*.jpeg; do mv \"$f\" \"${f%.jpeg}.jpg\"; done`"]
 setup = '''rm -rf $H/photos; mkdir $H/photos; cd $H/photos; touch beach.jpeg "blue door.jpeg" cat.jpeg readme.txt; chown -R student: .'''
@@ -137,6 +265,30 @@ set -euo pipefail
 [[lessons.exercises]]
 id = "strict-mode"
 title = "Stop at the first error"
+teach = '''
+A script normally carries on after an error, as if nothing had happened:
+
+```
+#!/bin/bash
+cd /srv/relaese
+rm -rf old
+echo "cleaned up"
+```
+
+The folder name has a typo, so `cd` fails. The script stays where it was, deletes the **wrong** `old`, and reports success. One line prevents that:
+
+```
+set -euo pipefail
+```
+
+- `-e` stops at the first command that fails
+- `-u` stops when a variable was never set, which catches typos in names
+- `-o pipefail` notices a failure in the middle of a pipeline too
+
+When a failure is fine, say so: `grep word file || true`.
+
+**At work:** put it in every new script, right after the first line. Be careful with old ones. A script that worked for years may rely on a command that always fails.
+'''
 prompt = "`~/release.sh` copies a file that doesn't exist, then still says `released`. Add the strict mode line below the first line, so it stops at the failure."
 hints = ["Add `set -euo pipefail` as line 2.", "`sed -i '1a set -euo pipefail' ~/release.sh`"]
 setup = '''printf '#!/bin/bash\ncp /nonexistent/build.tar /tmp/\necho released\n' > $H/release.sh; chmod 755 $H/release.sh; chown student: $H/release.sh'''
@@ -149,6 +301,33 @@ explain = "Picture `cd \"$DIR\"` failing, followed by `rm -rf *`. Strict mode is
 [[lessons.exercises]]
 id = "shellcheck"
 title = "Let a tool review it"
+teach = '''
+`shellcheck` reads a script without running it, and points out mistakes that only hurt later:
+
+```
+$ shellcheck copy.sh
+
+In copy.sh line 3:
+cp $src /backup
+   ^--^ SC2086 (info): Double quote to prevent globbing and word splitting.
+
+Did you mean:
+cp "$src" /backup
+```
+
+Read it like this:
+
+- the line number, and the line itself
+- an arrow to the exact place
+- a code, such as `SC2086`, which you can look up
+- often a suggestion you can copy
+
+Fix one thing, then run it again. When it prints nothing, it has no more complaints.
+
+It finds risky **writing**. It can't know whether the script does what you want.
+
+**At work:** run it in your pipeline for every script in the repository. It takes a second, and it catches the missing quotes that break things on the day a file name has a space.
+'''
 prompt = "Run `shellcheck ~/cleanup.sh`, then fix the script until shellcheck reports nothing."
 hints = ["It complains that a variable isn't quoted.", "The fixed line is `rm -f \"$target\"/*.tmp`"]
 setup = '''printf '#!/bin/bash\ntarget="$1"\nrm -f $target/*.tmp\n' > $H/cleanup.sh; chmod 755 $H/cleanup.sh; chown student: $H/cleanup.sh'''

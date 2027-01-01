@@ -17,6 +17,24 @@ Every program starts with three open streams: **0** is input, **1** is normal ou
 [[lessons.exercises]]
 id = "split-streams"
 title = "Separate the errors"
+teach = '''
+A program has two ways to talk to you: **normal output** (stream 1) and **errors** (stream 2). Both land on your screen, so they look like one. You can send them to different places:
+
+```
+$ ls /etc/hostname /nope
+ls: cannot access '/nope': No such file or directory
+/etc/hostname
+$ ls /etc/hostname /nope > found.txt 2> errors.txt
+$ cat found.txt
+/etc/hostname
+```
+
+- `>` redirects normal output, and is short for `1>`
+- `2>` redirects errors. Don't put a space between the `2` and the `>`.
+- `2>/dev/null` throws errors away
+
+**At work:** check the error file after a long job. If it is empty, that is a good sign. Be careful with `2>/dev/null` in scripts, because it hides the message you will need later.
+'''
 prompt = "`~/deploy.sh` prints progress and errors mixed together. Run it so that each kind ends up in its own file, with nothing left on the screen."
 tools = ["> FILE", "2> FILE"]
 hints = ["You can use two redirections on one command.", "`~/deploy.sh > ~/deploy.out 2> ~/deploy.err`"]
@@ -31,6 +49,22 @@ explain = "Because errors use their own stream, they still reach your screen whe
 [[lessons.exercises]]
 id = "log-everything"
 title = "Log it the way cron should"
+teach = '''
+A cron job has no screen. What it prints is lost, or mailed to an account nobody reads. So send both streams to a log:
+
+```
+/opt/job.sh >> /var/log/job.log 2>&1
+```
+
+Read it from left to right:
+
+- `>> FILE` adds to the end. A single `>` would wipe the log on every run.
+- `2>&1` means "send errors to wherever output goes **now**"
+
+That is why the order matters. Written as `2>&1 >> FILE`, errors are tied to the screen first, and only then does the output move to the file.
+
+**At work:** a nightly job has failed for weeks and nobody knew, because its errors went nowhere. Make this ending a habit in every crontab line.
+'''
 prompt = "Scheduled jobs have no screen, so their output must go to a log. Run `~/nightly.sh` **twice**, adding its output **and** its errors to `~/nightly.log`. The line that is already in the log must survive."
 tools = [">> FILE 2>&1"]
 hints = ["`>>` adds to the end. Errors need their own redirection.", "`2>&1` means: send errors to wherever output is going now. Put it last.", "`~/nightly.sh >> ~/nightly.log 2>&1`, then run it again."]
@@ -46,6 +80,26 @@ explain = "You will see `>> file 2>&1` at the end of nearly every crontab line. 
 [[lessons.exercises]]
 id = "sort-in-place"
 title = "The file that empties itself"
+teach = '''
+The shell opens the output file **before** the command starts, and `>` empties it at once. So this destroys your data:
+
+```
+$ sort names.txt > names.txt
+$ cat names.txt
+$
+```
+
+By the time `sort` reads the file, there is nothing in it. Write to another file, and then move it over the original:
+
+```
+$ sort names.txt > names.new
+$ mv names.new names.txt
+```
+
+`sort -u` sorts and also drops lines that appear twice.
+
+**At work:** the same two steps protect a live config file. A service that reads it at the wrong moment sees the whole old version or the whole new one, and never half a file. This works as long as both files are on the same disk.
+'''
 prompt = "`~/allowlist.txt` is out of order and has duplicates. Leave it sorted, with each address once, **in the same file**. `sort -u ~/allowlist.txt > ~/allowlist.txt` looks right, but destroys the list."
 tools = ["sort -u FILE", "mv FROM TO"]
 hints = ["The shell empties the output file before `sort` gets to read it, so write to a **different** file.", "`sort -u ~/allowlist.txt > ~/sorted.txt`", "Then move it over the original: `mv ~/sorted.txt ~/allowlist.txt`"]
@@ -58,6 +112,27 @@ explain = "Write to a second file, then move it into place. That works for every
 [[lessons.exercises]]
 id = "handover-notes"
 title = "Write the handover notes"
+teach = '''
+Notes typed by hand contain mistakes. Collect them from the machine itself:
+
+```
+$ date > notes.txt
+$ uptime >> notes.txt
+$ cat notes.txt
+```
+
+The first line uses `>` to start a fresh file, and the others use `>>` to add to it.
+
+Where the basic facts are:
+
+- `hostname` prints the name of the machine
+- `uname -r` prints the kernel release
+- `/etc/os-release` describes the distribution. `PRETTY_NAME` is the full name.
+
+`/etc/os-release` exists on practically every modern distribution, so scripts use it to find out where they are running.
+
+**At work:** the first question in every support case is "which version?" These three answers also tell you whether the system still gets security updates.
+'''
 prompt = "You have inherited this server with no documentation. Start the notes yourself: collect the facts below into `~/handover.txt`, using command output and not typing them by hand."
 hints = ["`>` creates the file from the first command. Use `>>` for the others, or you lose what you had.", "`hostname > ~/handover.txt`, then `uname -r >> ~/handover.txt`", "`grep PRETTY_NAME /etc/os-release >> ~/handover.txt`"]
 setup = "rm -f $H/handover.txt"
@@ -83,6 +158,31 @@ intro = '''
 [[lessons.exercises]]
 id = "login-users"
 title = "Who can log in?"
+teach = '''
+Many system files are tables. In `/etc/passwd`, each line is an account, and `:` separates the fields:
+
+```
+root:x:0:0:root:/root:/bin/bash
+www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin
+```
+
+They are: name, password (`x` means it is stored elsewhere), user number, group number, description, home folder and **shell**.
+
+`cut` picks a field from such lines:
+
+```
+$ grep nologin /etc/passwd | cut -d: -f1
+daemon
+bin
+```
+
+- `-d:` sets the separator
+- `-f1` picks the first field
+
+`grep` chooses the **lines**, and then `cut` chooses the **column**.
+
+**At work:** auditors ask for this list every year. Also look for a second account with user number `0`. Whatever it is called, it is root.
+'''
 prompt = "An auditor wants every account whose shell is `/bin/bash`. Save just the **usernames** to `~/login-users.txt`. In `/etc/passwd` the fields are split by `:`, and the name is the first one."
 tools = ["grep WORD FILE", "cut -d: -f1"]
 hints = ["First keep the right lines: `grep /bin/bash /etc/passwd`", "Then cut out the name by adding `| cut -d: -f1`", "`grep /bin/bash /etc/passwd | cut -d: -f1 > ~/login-users.txt`"]
@@ -95,6 +195,24 @@ explain = "The other accounts belong to services and have `nologin` as their she
 [[lessons.exercises]]
 id = "top-offender"
 title = "Who is getting blocked?"
+teach = '''
+"Which one occurs most?" has a standard answer in Linux: a pipeline of small steps. Here it counts requests by method:
+
+```
+$ cut -d' ' -f2 requests.log | sort | uniq -c
+    310 GET
+     12 PUT
+     45 POST
+```
+
+- `cut -d' ' -f2` takes the second word of each line
+- `sort` puts equal lines next to each other
+- `uniq -c` counts neighbours that are the same. Without `sort` before it, the counts are wrong.
+
+To count only some of the lines, start with `grep`. Add one step at a time and look at the result. It is much easier than debugging the whole line.
+
+**At work:** one address with thousands of refused requests is usually a scanner. Before you block it, check that it isn't your own monitoring or a large office behind one address.
+'''
 prompt = "In `~/access.log` the first field is the client IP and the last is the HTTP status. Which IP got the most **403** responses? Build it up one step at a time and look at the output after each."
 tools = ["grep", "cut", "sort", "uniq -c"]
 hints = ["Keep the 403 lines: `grep 403 ~/access.log`", "Keep only the IP: add `| cut -d' ' -f1`", "Count them: add `| sort | uniq -c`. The number in front is the count.", "`grep 403 ~/access.log | cut -d' ' -f1 | sort | uniq -c`"]
@@ -106,6 +224,28 @@ explain = "Add `| sort -rn | head` and you have the answer to \"what is the top 
 [[lessons.exercises]]
 id = "tee-sudo"
 title = "Permission denied, even with sudo"
+teach = '''
+You have `sudo`, and still:
+
+```
+$ sudo echo "10.0.0.5 db" > /etc/demo.conf
+bash: /etc/demo.conf: Permission denied
+```
+
+`sudo` only covers `echo`. The `>` is handled by **your** shell, which isn't root. So let a program do the writing, and run that one as root:
+
+```
+$ echo "10.0.0.5 db" | sudo tee /etc/demo.conf
+10.0.0.5 db
+```
+
+`tee` writes what it receives to a file and also to the screen, like a T-piece in a pipe.
+
+- `tee FILE` **replaces** the file
+- `tee -a FILE` adds to the end
+
+**At work:** forgetting `-a` on `/etc/hosts` or `/etc/fstab` wipes the file. Make a copy first.
+'''
 prompt = "Write the line `nameserver 9.9.9.9` to `/etc/lab-dns.conf`, which only root can write. `sudo echo ... > FILE` fails, because your own shell opens the file and not `sudo`. `tee` writes whatever you pipe into it to a file, so run **that** with `sudo`."
 tools = ["sudo tee FILE"]
 hints = ["`echo 'some text' | sudo tee FILE`", "`echo 'nameserver 9.9.9.9' | sudo tee /etc/lab-dns.conf`"]
@@ -126,6 +266,27 @@ intro = '''
 [[lessons.exercises]]
 id = "fleet-edit"
 title = "Change the whole fleet"
+teach = '''
+`sed` replaces text without opening an editor, in as many files as you like:
+
+```
+$ cat app1.conf
+timeout=30
+retry_after=30
+$ sed 's/timeout=30/timeout=60/' app1.conf
+timeout=60
+retry_after=30
+```
+
+- `s/OLD/NEW/` replaces OLD with NEW
+- Include enough text around the value. `s/30/60/` would have changed the other line too.
+- Without `-i`, it only **prints** the result. That is your preview.
+- `-i.bak` changes the files and keeps each original with `.bak` at the end
+
+Then check the result with `diff app1.conf.bak app1.conf`.
+
+**At work:** this is fine for a one-time change on one server. If you do it every month on twenty, move that setting into a tool such as Ansible or Terraform.
+'''
 prompt = "Every file in `~/fleet` has the service on port `8080`. Move them all to `9090` with one `sed` command. Look at a file first: something else in there contains `8080` too."
 tools = ["sed -i.bak 's/OLD/NEW/' FILES"]
 hints = ["`cat ~/fleet/api-1.conf` shows both lines. Replacing `port=8080` and not just `8080` leaves the upstream alone.", "`*.conf` gives `sed` all the files at once.", "`sed -i.bak 's/port=8080/port=9090/' ~/fleet/*.conf`"]
@@ -141,6 +302,30 @@ explain = "Run `sed` without `-i` first and it only prints the result, so you ca
 [[lessons.exercises]]
 id = "awk-group"
 title = "How much did bo upload?"
+teach = '''
+`awk` works on columns. It splits each line at the spaces and names the parts `$1`, `$2` and so on:
+
+```
+$ cat hours.txt
+ana 3
+ben 5
+ana 4
+$ awk '{print $2}' hours.txt
+3
+5
+4
+$ grep ana hours.txt | awk '{n += $2} END {print n}'
+7
+```
+
+- The part in `{ }` runs once for every line
+- `n += $2` adds column 2 to `n`, which starts at zero
+- `END { }` runs once, after the last line
+
+Use single quotes around it, so the shell leaves `$2` alone.
+
+**At work:** add up bytes from a web log, or memory from `ps`. It saves you from copying output into a spreadsheet. Make sure `grep ana` doesn't match `diana` as well.
+'''
 prompt = "`~/usage.txt` has one line per upload: user, then megabytes. How many megabytes did the user `bo` upload **in total**?"
 tools = ["grep NAME FILE", "awk '{n += $2} END {print n}'"]
 hints = ["Keep only their lines first: `grep bo ~/usage.txt`", "`awk` can add up column 2: `awk '{n += $2} END {print n}'`", "`grep bo ~/usage.txt | awk '{n += $2} END {print n}'`"]
@@ -152,6 +337,26 @@ explain = "`n += $2` runs once for each line, and `END` runs after the last one.
 [[lessons.exercises]]
 id = "xargs-spaces"
 title = "Bulk work with awkward names"
+teach = '''
+You want to run one command on many files that `find` came up with. Let `find` do it:
+
+```
+$ find /srv/data -name '*.csv' -exec wc -l {} +
+  120 /srv/data/jan.csv
+   98 /srv/data/feb march.csv
+  218 total
+```
+
+- `-exec` starts the command you want to run
+- `{}` is where the file names go
+- `+` marks the end, and passes many files at once
+
+Names go straight from `find` to the command, so spaces do no harm. Quote **your own** paths if they have spaces: `find "/srv/my data"`.
+
+`gzip FILE` compresses a file and replaces it with `FILE.gz`. `zcat` and `zgrep` read it without unpacking.
+
+**At work:** compressing old logs often wins back most of the space, and you still have them when someone asks. Leave out the log that is being written to.
+'''
 prompt = "Compress every `.log` file below `~/old logs` with `gzip`. The folder and some files have **spaces** in their names, so quote the folder and let `find` hand the names to `gzip`."
 tools = ["find FOLDER -name '*.log'", "-exec gzip {} +"]
 hints = ["Find them first: `find ~/\"old logs\" -name '*.log'`", "Add `-exec gzip {} +` at the end. `find` puts the names where `{}` is, spaces and all."]

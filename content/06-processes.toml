@@ -17,6 +17,24 @@ A **process** is a running program. Each has a number (its **PID**), a parent an
 [[lessons.exercises]]
 id = "pid-one"
 title = "The first process"
+teach = '''
+Everything that runs is a **process**, with a number: its PID. Each one was started by another, its parent, so together they form a tree. At the top is PID 1, the first one the kernel starts.
+
+```
+$ ps -p 812 -o pid,ppid,user,comm
+    PID    PPID USER     COMMAND
+    812       1 root     sshd
+```
+
+- `-p 812` asks about one process
+- `-o` chooses the columns: `ppid` is the parent, and `comm` the name of the program
+
+The parent here is 1, which is normal for a service.
+
+When a parent ends before its children do, PID 1 usually takes them over.
+
+**At work:** in a container, PID 1 is your own application. It gets the stop signal when the container stops. If it ignores it, every deploy waits for a timeout, and then it is killed the hard way.
+'''
 prompt = "PID 1 is started by the kernel, and everything else descends from it. What is the **name** of the program running as PID 1?"
 tools = ["ps -p PID"]
 hints = ["`ps` can show a single PID with `-p`.", "`ps -p 1`, and look under CMD."]
@@ -27,6 +45,23 @@ explain = "On most distributions PID 1 is systemd. If it ever exits, the kernel 
 [[lessons.exercises]]
 id = "pgrep-find"
 title = "Find a process"
+teach = '''
+Most things you can do to a process need its PID. `pgrep` finds it by name:
+
+```
+$ pgrep -a cron
+417 /usr/sbin/cron -f -P
+```
+
+`-a` shows the full command too, so you can see that it is the right one. Other ways to narrow it down:
+
+- `pgrep -u ana` shows only processes of one user
+- `pgrep -f WORD` searches the whole command line, not only the name. You need it for scripts, whose process is often just called `python3` or `java`.
+
+No output means that nothing matches.
+
+**At work:** `ps aux` lists everything, with CPU and memory. It is good for an overview. When you already know the name, `pgrep` is quicker, and safer to use in a script.
+'''
 prompt = "A program called `metrics-agent` is running. What is its PID?"
 hints = ["`pgrep metrics-agent`, or `ps aux | grep metrics`."]
 setup = '''pgrep -x metrics-agent >/dev/null || systemd-run -q --expand-environment=no --unit=metrics-$RANDOM --uid=student perl -e '$0="metrics-agent"; sleep 100000 while 1'; sleep 0.4'''
@@ -37,6 +72,25 @@ explain = "With `ps aux | grep NAME` you often find the `grep` itself in the lis
 [[lessons.exercises]]
 id = "proc-files"
 title = "Look inside a process"
+teach = '''
+The folder `/proc` isn't on your disk. The kernel writes the answer at the moment you read a file in it. Each process has its own folder, named after its PID:
+
+```
+$ ls -l /proc/417/exe
+lrwxrwxrwx 1 root root 0 Jan  4 11:42 /proc/417/exe -> /usr/sbin/cron
+$ grep VmRSS /proc/417/status
+VmRSS:      2816 kB
+```
+
+- `status` is a readable summary: state, owner, memory
+- `exe` is the program that is running
+- `cwd` is its current folder
+- `limits` shows how many files it may open, among other things
+
+`$$` is the PID of your own shell, so `echo $$` prints it.
+
+**At work:** "too many open files" in a log? `/proc/PID/limits` shows the limit that **really** applies to the running service, which isn't always what the config file says.
+'''
 prompt = "The kernel shows each process as a folder in `/proc`. For your own shell, whose PID is in `$$`, print the `status` file."
 hints = ["The path is `/proc/PID/status`.", "`cat /proc/$$/status`"]
 ran = '(cat|less|head|grep|more)\s.*/proc/(\$\$|\$BASHPID|\d+|self)/status'
@@ -59,6 +113,25 @@ Always try `TERM` first.
 [[lessons.exercises]]
 id = "kill-term"
 title = "Stop a process politely"
+teach = '''
+`kill` has a violent name, but it only sends a **signal**. The default is `TERM`: please stop. The program can finish its work, save its data and close its connections.
+
+```
+$ pgrep -a old-worker
+2210 /opt/old-worker
+$ kill 2210
+$ pgrep -a old-worker
+$
+```
+
+- `kill PID` stops one process by number
+- `pkill NAME` stops **every** process with that name
+- Check afterwards that it is gone, because `kill` doesn't tell you
+
+Run `pgrep -a NAME` first. It shows what `pkill NAME` would hit.
+
+**At work:** if the process belongs to a service, use `systemctl stop NAME` instead. Otherwise systemd may see a crash and start it again a moment later.
+'''
 prompt = "A process called `leaky-app` is using memory it shouldn't. Find it and stop it with a normal `kill` or `pkill`."
 hints = ["Get the PID with `pgrep leaky-app`, then `kill PID`.", "`pkill leaky-app`"]
 setup = '''pgrep -x leaky-app >/dev/null || systemd-run -q --expand-environment=no --unit=leaky-$RANDOM --uid=student perl -e '$0="leaky-app"; sleep 100000 while 1'; sleep 0.4'''
@@ -69,6 +142,28 @@ explain = "You could stop it because it runs as your user. For someone else's pr
 [[lessons.exercises]]
 id = "kill-nine"
 title = "When polite doesn't work"
+teach = '''
+A program can ignore `TERM`, or be too stuck to react. `KILL`, number 9, doesn't ask the program at all. The kernel just removes it.
+
+```
+$ kill 3120
+$ pgrep old-import
+3120
+$ kill -9 3120
+$ pgrep old-import
+$
+```
+
+That is why it is the last step and not the first. With `-9`, the program can't:
+
+- finish writing a file
+- remove its lock file, which may stop it from starting again
+- tell its database or its clients that it is going away
+
+Give `TERM` some 10 seconds first. A database may need minutes.
+
+**At work:** systemd does the same. It sends `TERM`, waits for up to 90 seconds by default, and then sends `KILL`. If your service always takes that long to stop, it isn't handling `TERM`.
+'''
 prompt = "`stubborn-app` ignores `TERM`. Try a normal kill, see that it survives, then force it."
 hints = ["`pkill stubborn-app`, then `pgrep stubborn-app` to see it is still there.", "`pkill -9 stubborn-app`"]
 setup = '''pgrep -x stubborn-app >/dev/null || systemd-run -q --expand-environment=no --unit=stubborn-$RANDOM --uid=student perl -e '$SIG{TERM}="IGNORE"; $0="stubborn-app"; sleep 100000 while 1'; sleep 0.3'''
@@ -89,6 +184,24 @@ intro = '''
 [[lessons.exercises]]
 id = "background-job"
 title = "Run in the background"
+teach = '''
+A long command blocks your shell. Put `&` at the end and it runs in the **background**, while you get your prompt back:
+
+```
+$ gzip big.iso &
+[1] 4021
+$ jobs
+[1]+  Running                 gzip big.iso &
+```
+
+`[1]` is the job number in this shell, and `4021` is the PID.
+
+- `fg` brings it back to the front
+- Ctrl+Z pauses what is running, and then `bg` lets it continue in the background
+- `kill %1` stops job 1
+
+**At work:** you started a two-hour copy and want to go home. A job can die with your connection. Start long work inside `tmux`, which keeps running when you disconnect, or use `nohup COMMAND &`. Decide **before** you start.
+'''
 prompt = "Start `sleep 300` in the background, then list your jobs."
 hints = ["Put `&` at the end.", "`sleep 300 &` and then `jobs`"]
 ran = '^jobs'
@@ -99,6 +212,25 @@ explain = "`%1` refers to job 1, so `kill %1` stops it and `fg %1` brings it bac
 [[lessons.exercises]]
 id = "nice-run"
 title = "Be nice"
+teach = '''
+When the CPU is busy, the kernel has to choose who goes next. **Niceness** tells it who can wait. A higher number means nicer to others, so it goes later:
+
+```
+$ nice -n 10 gzip big.iso &
+[1] 4107
+$ ps -o pid,ni,comm -p 4107
+    PID  NI COMMAND
+   4107  10 gzip
+```
+
+- The normal value is `0`, and the nicest is `19`
+- Only root can go below 0
+- `renice -n 10 -p PID` changes something that is already running
+
+If nothing else wants the CPU, a nice process still runs at full speed.
+
+**At work:** run backups, compression and reports with `nice`, so that the website stays fast. It only helps with the CPU. If the disk is the bottleneck, look at `ionice`.
+'''
 prompt = "Start `sleep 400` in the background with a niceness of **15**, so it gives way to more important work."
 hints = ["`nice -n 15 COMMAND &`", "`nice -n 15 sleep 400 &`"]
 setup = "pkill -f 'sleep 400'; true"
@@ -109,6 +241,23 @@ explain = "Niceness runs from -20 (greedy) to 19 (yields to everyone). Only root
 [[lessons.exercises]]
 id = "lsof-deleted"
 title = "The disk that stays full"
+teach = '''
+Deleting a file removes its **name**. If a process still has the file open, the data stays on disk until that process closes it. So you free 20 GB and nothing happens:
+
+```
+$ df -h /var
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda2        50G   50G     0 100% /var
+$ sudo du -sh /var
+30G	/var
+```
+
+`df` asks the disk, and `du` adds up the files it can see. A large gap between them points to deleted files that are still open.
+
+`lsof` lists open files. `+L1` keeps those with fewer than one name left, so the deleted ones. The first column is the program.
+
+**At work:** it is nearly always a log that somebody removed with `rm` while the service was running. Restart that service to get the space back. Next time, empty the log instead: `truncate -s 0 FILE`.
+'''
 prompt = "Something deleted a log file, but a running process still has it open, so the space isn't freed. Find the **name of the process**. The tool that lists open files can filter on link count."
 tools = ["sudo lsof +L1"]
 hints = ["A deleted file has a link count of 0, which is below 1. Look for `+L` in `man lsof`.", "Run `sudo lsof +L1` and look at the COMMAND column and the paths under `/var/tmp`."]
@@ -130,6 +279,22 @@ intro = '''
 [[lessons.exercises]]
 id = "cpu-hog"
 title = "Something is eating the CPU"
+teach = '''
+"The server is slow" can mean CPU, memory, disk or network. Check the CPU first, because it is quick:
+
+```
+$ uptime
+ 11:58:02 up 41 days,  load average: 7.90, 7.12, 3.05
+$ nproc
+4
+```
+
+The **load** is roughly how many processes want to run, over the last 1, 5 and 15 minutes. Compare it with the number of CPUs from `nproc`. Here almost 8 want to run and there is room for 4, and it has been getting worse.
+
+Then ask who it is with `top`. The busiest is at the top, and 100 in the `%CPU` column means one full CPU. Press `q` to leave.
+
+**At work:** high load with an idle CPU usually means that processes are waiting for a slow disk. In `top`, `wa` in the CPU line shows that.
+'''
 prompt = "Users say this server feels slow. One process is using far more CPU than all the others. What is it called?"
 tools = ["top"]
 hints = ["Run `top`. The busiest process is at the top of the list, and `q` leaves.", "The name is in the last column, COMMAND."]
@@ -141,6 +306,30 @@ explain = "Next you would ask whether it should be doing that. A renderer that w
 [[lessons.exercises]]
 id = "mem-hog"
 title = "Something is eating the memory"
+teach = '''
+Start with the whole picture:
+
+```
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:           7.7Gi       5.9Gi       180Mi        20Mi       1.6Gi       1.5Gi
+```
+
+Ignore **free**. Linux uses spare memory as a cache and gives it back when it's needed. **available** is the number that counts.
+
+Then sort the processes by memory:
+
+```
+$ ps -eo pid,user,rss,comm --sort=-rss | head -n 3
+    PID USER       RSS COMMAND
+   1204 mysql  2913400 mysqld
+   2288 app    1180220 java
+```
+
+`rss` is the memory in use, in kilobytes. The minus in `-rss` puts the largest first. In `top`, press `M` for the same order.
+
+**At work:** a service vanishes without an error in its own log. The kernel may have killed it to save the server. Look with `sudo journalctl -k | grep -i "out of memory"`.
+'''
 prompt = "Now memory is the complaint. Which **process** holds the most? Give its name."
 tools = ["top", "ps aux --sort=-rss | head"]
 hints = ["In `top`, press `M` (a capital M) to sort by memory.", "`ps aux --sort=-rss | head -n 3` puts the largest first."]

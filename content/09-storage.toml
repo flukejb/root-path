@@ -15,6 +15,24 @@ intro = '''
 [[lessons.exercises]]
 id = "df-human"
 title = "Check free space"
+teach = '''
+`df` shows how full each **filesystem** is. A server often has several, and only one of them may be full:
+
+```
+$ df -h
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1        30G   11G   18G  38% /
+/dev/sdb1       100G   97G     0 100% /var/lib/mysql
+```
+
+- `-h` prints sizes people can read
+- `Mounted on` is the folder where it starts. Everything below is stored there.
+- `df -h /var/log` shows only the filesystem that folder is on
+
+Used and Avail don't always add up to Size. Some filesystems keep about 5% back for root.
+
+**At work:** "No space left on device", but `df -h` shows room? Try `df -i`. Every file needs an inode, and millions of tiny files, such as old sessions, can use them all up.
+'''
 prompt = "Show how full the filesystems are, in human-readable units."
 hints = ["`df -h`"]
 ran = '^df\s+(.*\s)?(-\w*[hH]|--human-readable|--si)'
@@ -24,6 +42,25 @@ explain = "This is the first thing to check when a server acts strangely. A full
 [[lessons.exercises]]
 id = "du-biggest"
 title = "Find the biggest folder"
+teach = '''
+`df` tells you **that** a disk is full. `du` tells you **where**. It adds up everything inside a folder:
+
+```
+$ sudo du -sh /var/* | sort -h
+12K	/var/tmp
+310M	/var/cache
+2.1G	/var/lib
+19G	/var/log
+```
+
+- `-s` gives one total for each, and not a line for every folder inside
+- `-h` prints readable sizes
+- `sort -h` understands `K`, `M` and `G`, and puts the largest at the bottom. A plain `sort` would get them wrong.
+
+Then look inside the largest one: `sudo du -sh /var/log/* | sort -h`. Two or three rounds usually lead you to it.
+
+**At work:** use `sudo`, or the folders you can't read are left out of the sum. Add `-x` when you start at `/`, so that `du` stays on that one disk.
+'''
 prompt = "Which folder directly inside `/srv/files` uses the most space?"
 hints = ["`du -sh /srv/files/*` sums each one.", "`du -sh /srv/files/* | sort -h`"]
 setup = '''rm -rf /srv/files; mkdir -p /srv/files/{music,video,docs,cache/tmp/deep}; head -c 1M /dev/urandom > /srv/files/music/a; head -c 2M /dev/urandom > /srv/files/video/a; head -c 9M /dev/urandom > /srv/files/cache/tmp/deep/blob; echo x > /srv/files/docs/a; chmod -R a+rX /srv/files'''
@@ -44,6 +81,28 @@ intro = '''
 [[lessons.exercises]]
 id = "tar-create"
 title = "Pack a folder"
+teach = '''
+`tar` packs a whole folder into a single file, with its permissions, dates and links. The letters say what to do:
+
+```
+$ tar -czf notes.tar.gz notes
+$ tar -tzf notes.tar.gz
+notes/
+notes/todo.txt
+```
+
+- `c` creates, and `t` lists
+- `z` compresses with gzip
+- `f` is followed by the file name, so it comes last
+
+The archive stores the paths as you typed them. With `tar -czf x.tar.gz /home/ana/notes`, every name inside starts with `home/ana/`. To get short names from anywhere, tell `tar` where to start with `-C`:
+
+```
+$ tar -czf notes.tar.gz -C /home/ana notes
+```
+
+**At work:** don't copy the files of a running database like this. They change while you read them, and the copy may be useless. Use the database's own dump tool.
+'''
 prompt = "Pack the folder `~/website` into `~/website.tar.gz`. The paths inside should start with `website/`, not `home/`."
 hints = ["`-C FOLDER` changes to a folder first.", "`tar -czf ~/website.tar.gz -C ~ website`"]
 setup = '''rm -rf $H/website $H/website.tar.gz; mkdir -p $H/website/img; echo hi > $H/website/index.html; echo x > $H/website/img/logo.svg; chown -R student: $H/website'''
@@ -55,6 +114,29 @@ explain = "Always list an archive with `-t` before extracting it. A badly made o
 [[lessons.exercises]]
 id = "tar-extract-one"
 title = "Restore one file"
+teach = '''
+You rarely need a whole backup back. Usually it is one file. List the archive first, to get the exact name:
+
+```
+$ tar -tzf home.tar.gz | grep bashrc
+home/ana/.bashrc
+```
+
+Then extract only that one, into a folder of its own:
+
+```
+$ mkdir /tmp/back
+$ tar -xzf home.tar.gz -C /tmp/back home/ana/.bashrc
+```
+
+- `x` extracts
+- `-C FOLDER` unpacks there and not where you are. The folder must exist.
+- The name has to match the list exactly. There is no `/` in front.
+
+The file ends up at `/tmp/back/home/ana/.bashrc`, with the path from the archive.
+
+**At work:** a backup you never restored is only a hope. Pick a file once a month and bring it back. And never unpack straight over a live system, because you would replace newer files without a question.
+'''
 prompt = "Restore only `etc/app.conf` from `/var/backups/etc.tar.gz` into `~/restore/`."
 hints = ["Name the file you want at the end of the command.", "`tar -xzf /var/backups/etc.tar.gz -C ~/restore etc/app.conf`"]
 setup = '''t=$(mktemp -d); mkdir $t/etc; echo mode=prod > $t/etc/app.conf; echo x > $t/etc/other.conf; tar -czf /var/backups/etc.tar.gz -C $t etc; rm -rf $t $H/restore; mkdir $H/restore; chown student: $H/restore'''
@@ -76,6 +158,26 @@ You will practise on an image file. The commands are the same for a real disk li
 [[lessons.exercises]]
 id = "mkfs-image"
 title = "Make a filesystem"
+teach = '''
+A new disk is only a long row of bytes. A **filesystem** gives it order: folders, names, permissions. `mkfs` creates one:
+
+```
+$ lsblk
+NAME   SIZE TYPE MOUNTPOINTS
+sda     30G disk
+└─sda1  30G part /
+sdb    100G disk
+$ sudo mkfs.ext4 -L backup /dev/sdb
+```
+
+- `lsblk` shows which disks exist. `sdb` has no mount point, so it isn't in use here.
+- `ext4` is the usual choice on Ubuntu, and `xfs` on Red Hat
+- `-L` gives it a label, a name you can use later
+
+In this exercise you use a file in place of a disk. `mkfs` treats it the same way, and you don't need `sudo` for your own file.
+
+**At work:** `mkfs` erases what was there. When you add a volume in the cloud, compare the size in `lsblk` before you press Enter, and check with `sudo file -s /dev/sdb`. `data` means that it is empty.
+'''
 prompt = "`~/disk.img` is an empty 32 MB file. Create an **ext4** filesystem in it with the label `data`."
 hints = ["`mkfs.ext4` has a `-L` option for the label.", "`mkfs.ext4 -L data ~/disk.img`"]
 setup = "rm -f $H/disk.img; truncate -s 32M $H/disk.img; chown student: $H/disk.img"
@@ -87,6 +189,23 @@ explain = "Disk names like `/dev/sdb` can change between boots. Labels and UUIDs
 [[lessons.exercises]]
 id = "fsck-image"
 title = "Check a filesystem"
+teach = '''
+After a power cut or a bad disk, the records of a filesystem can contradict each other. `e2fsck` checks and repairs them, for ext4 and its older relatives:
+
+```
+$ e2fsck -n backup.img
+e2fsck 1.47.2 (1-Jan-2025)
+backup: clean, 11/8192 files, 2489/32768 blocks
+```
+
+A filesystem carries a note that says whether it was closed properly. If it was, the check stops right there, as above. To look at everything anyway, you have to **force** it, with an option you can find in `e2fsck` without arguments or in `man e2fsck`.
+
+- `-n` only looks, and answers no to every question
+- `-p` repairs what is safe to repair
+- `-f` forces the full check
+
+**At work:** never run a repair on a mounted filesystem. For the system disk of a cloud server, attach the disk to another server and check it there. Take a snapshot first.
+'''
 prompt = "Run a full check of `~/disk2.img` with `e2fsck`, even though it is marked clean."
 hints = ["`-f` forces a check.", "`e2fsck -f ~/disk2.img`"]
 setup = "rm -f $H/disk2.img; truncate -s 16M $H/disk2.img; mkfs.ext4 -q $H/disk2.img; chown student: $H/disk2.img"
@@ -97,6 +216,25 @@ explain = "Never run this on a mounted filesystem, because it can cause the dama
 [[lessons.exercises]]
 id = "mount-tmpfs"
 title = "Mount something"
+teach = '''
+Linux has no `D:` drive. You attach a filesystem to an empty folder, and from then on that folder **is** the disk. That is called mounting:
+
+```
+$ sudo mount /dev/sdb1 /mnt/data
+$ findmnt /mnt/data
+TARGET    SOURCE    FSTYPE OPTIONS
+/mnt/data /dev/sdb1 ext4   rw,relatime
+$ sudo umount /mnt/data
+```
+
+- First what to mount, then where
+- `-t TYPE` names the type, and `-o` adds options such as `ro` for read-only
+- `umount` detaches it. Note that there is no `n` after the `u`.
+
+A **tmpfs** has no disk at all. It lives in memory, so it is very fast and empty again after a restart. It needs `-t tmpfs`, and `-o size=...` limits it. As there is no device, you write `tmpfs` in its place.
+
+**At work:** "target is busy" on `umount` means that someone still uses it. It may be your own shell, sitting in that folder.
+'''
 prompt = "Mount a **tmpfs** (a filesystem that lives in memory) of at most 16 MB on `/mnt/scratch`."
 hints = ["`mount -t TYPE -o OPTIONS SOURCE FOLDER`. The size option is `size=16m`.", "`sudo mount -t tmpfs -o size=16m tmpfs /mnt/scratch`"]
 setup = "umount /mnt/scratch 2>/dev/null; mkdir -p /mnt/scratch"
@@ -108,6 +246,26 @@ explain = "Mounting hides whatever was in the folder until you `umount` it. Noth
 [[lessons.exercises]]
 id = "fstab-line"
 title = "Mount it at every boot"
+teach = '''
+A mount made by hand is gone after a reboot. What should always be mounted goes into `/etc/fstab`, one line each:
+
+```
+LABEL=backup  /mnt/backup  ext4  defaults,nofail  0  2
+```
+
+The six fields are:
+
+- what to mount: a label, a `UUID=` or a device
+- where
+- the type
+- the options, with commas and **no** spaces
+- `0` for an old backup tool
+- the order for checking at boot. `0` means never, and a tmpfs needs `0`.
+
+To add a line, use `sudo tee -a`. The `-a` matters, because without it you replace the whole file. Then try it: `sudo mount /mnt/backup` reads the rest from your line.
+
+**At work:** a mistake here can stop a server from booting, and in the cloud you have no keyboard to fix it. `sudo findmnt --verify` checks the file, and `nofail` lets the server start without that disk.
+'''
 prompt = "Add a line to `/etc/fstab` that mounts a tmpfs on `/mnt/ram` with options `size=8m,nofail`. Then test it with `sudo mount /mnt/ram`."
 hints = ["The fields are: source, folder, type, options, dump, pass.", "`echo 'tmpfs /mnt/ram tmpfs size=8m,nofail 0 0' | sudo tee -a /etc/fstab`"]
 setup = "umount /mnt/ram 2>/dev/null; mkdir -p /mnt/ram; touch /etc/fstab; sed -i '\\#/mnt/ram#d' /etc/fstab"

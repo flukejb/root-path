@@ -16,6 +16,28 @@ On a folder, `r` lets you list names, `w` lets you add and remove files, and `x`
 [[lessons.exercises]]
 id = "blocked-path"
 title = "Readable, but permission denied"
+teach = '''
+To open a file, you need permission on the file **and** the right to pass through every folder on the way. For a folder, the letters mean something different:
+
+- `r` lets you list the names in it
+- `w` lets you add and remove files
+- `x` lets you **pass through** it
+
+`namei -l` shows the whole path, one step per line:
+
+```
+$ namei -l /srv/web/index.html
+f: /srv/web/index.html
+drwxr-xr-x root root /
+drwxr-xr-x root root srv
+drwxr-x--- root root web
+-rw-r--r-- root root index.html
+```
+
+Read the last three letters of each folder, because those apply to everyone else. Here `web` has `---`, so nobody else gets through, although the file itself is readable.
+
+**At work:** the web server says 403 and the file looks fine. Check the folders above it. A site inside someone's home folder is a common case.
+'''
 prompt = "`/srv/vault/finance/2026/report.txt` is readable by everyone, but you get \"Permission denied\". One **folder** on the way there blocks you. What is its full path?"
 tools = ["namei -l PATH"]
 hints = ["To open a file you need `x` on every folder above it.", "`namei -l PATH` prints the permissions of each step of a path.", "`namei -l /srv/vault/finance/2026/report.txt`, and look for a folder without `x` for others."]
@@ -27,6 +49,26 @@ explain = "That folder is `754`: others may list it, but not pass through. When 
 [[lessons.exercises]]
 id = "chmod-exec"
 title = "Make a script runnable"
+teach = '''
+Linux doesn't look at the file name to decide whether something is a program. It looks at the `x` permission:
+
+```
+$ ./backup.sh
+bash: ./backup.sh: Permission denied
+$ chmod u+x backup.sh
+$ ls -l backup.sh
+-rwxr--r-- 1 ana ana 48 Jan  4 11:02 backup.sh
+```
+
+`chmod` changes permissions. Say who, then what:
+
+- who: `u` the owner, `g` the group, `o` others, `a` everyone
+- what: `+x` adds, `-x` takes away
+
+You need a path such as `./` or `~/`, because the shell doesn't look for programs in the current folder.
+
+**At work:** a script that came from Windows or a zip file often lacks the `x`. If it says "No such file or directory" though you can see the file, its first line names a program that isn't there.
+'''
 prompt = "`~/hello.sh` won't run. Give its owner execute permission, then run it with `~/hello.sh`."
 hints = ["`chmod u+x FILE` adds execute for the owner.", "`chmod u+x ~/hello.sh` and then `~/hello.sh`"]
 setup = '''printf '#!/bin/bash\necho "it runs"\n' > $H/hello.sh; chown student: $H/hello.sh; chmod 644 $H/hello.sh'''
@@ -38,6 +80,24 @@ explain = "`#!/bin/bash` on the first line tells the kernel which program should
 [[lessons.exercises]]
 id = "ssh-perms"
 title = "Fix a refused SSH key"
+teach = '''
+Permissions are often written as three digits: owner, group, everyone else. Add up `r`=4, `w`=2 and `x`=1:
+
+- `7` is `rwx`, `6` is `rw-`, `5` is `r-x`, `4` is `r--` and `0` is nothing
+- `750` means: owner everything, group read and enter, others nothing
+
+```
+$ chmod 640 app.conf
+$ ls -l app.conf
+-rw-r----- 1 app app 902 Jan  4 11:05 app.conf
+```
+
+Files seldom need `x`, but folders do, or nobody can go in. So the digits for a folder are usually odd.
+
+SSH checks this. If others can read your private key, it refuses to use it: "UNPROTECTED PRIVATE KEY FILE".
+
+**At work:** a login with a key fails and you get a password prompt. Often the permissions of `~/.ssh` on the **server** are too open. And `chmod 777` is never the fix, because it lets anyone change the file.
+'''
 prompt = "Someone copied an SSH folder to `~/sshdemo` and every permission is wrong. SSH refuses keys that other people can read. Set the modes it expects."
 tools = ["chmod MODE FILE", "ls -la"]
 hints = ["r=4, w=2, x=1, for owner, group and others in that order. `600` is read and write for the owner only.", "A folder needs `x` to be entered, so its private mode is `700`.", "`chmod 700 ~/sshdemo`, `chmod 600 ~/sshdemo/id_demo`, `chmod 644 ~/sshdemo/id_demo.pub`"]
@@ -64,6 +124,25 @@ intro = '''
 [[lessons.exercises]]
 id = "admin-group"
 title = "Which contractor still has admin rights?"
+teach = '''
+On Linux, rights usually come from **groups**. Being in the right group can make an ordinary account an administrator.
+
+```
+$ getent group adm
+adm:x:4:syslog,ana
+$ id ana
+uid=1001(ana) gid=1001(ana) groups=1001(ana),4(adm)
+```
+
+- `getent group NAME` shows who is in one group
+- `id USER` shows every group of one user
+
+`getent` also asks central directories such as LDAP or Active Directory, if the server uses one. Reading `/etc/group` would miss those.
+
+Which group gives admin rights? On Ubuntu and Debian it is `sudo`. On Red Hat and Amazon Linux it is `wheel`.
+
+**At work:** when somebody leaves, check their groups, their SSH keys in `~/.ssh/authorized_keys`, and the files in `/etc/sudoers.d`. Disabling the password alone doesn't lock them out.
+'''
 prompt = "Three contractors, `con-ana`, `con-ben` and `con-kim`, have left the project. One of them can still become root, because their account is in the `sudo` group. Which one?"
 tools = ["id NAME", "getent group sudo"]
 setup = '''for u in con-ana con-ben con-kim; do id $u >/dev/null 2>&1 || useradd -M -s /usr/sbin/nologin $u; done; usermod -aG adm con-ana; usermod -aG sudo con-kim'''
@@ -75,6 +154,22 @@ explain = "On Ubuntu, membership of `sudo` works like Domain Admins. Red Hat and
 [[lessons.exercises]]
 id = "useradd"
 title = "Create a user"
+teach = '''
+Every person and every service should have an account of their own, so that you can see who did what, and take away access from one without touching the rest.
+
+```
+$ sudo useradd -m -s /bin/bash ben
+$ getent passwd ben
+ben:x:1002:1002::/home/ben:/bin/bash
+```
+
+- `-m` makes the home folder. Without it there is none.
+- `-s /bin/bash` sets the shell. Without it you usually get the much simpler `sh`.
+
+For a service, use the opposite: `useradd -r -s /usr/sbin/nologin NAME`. That account can run a program, but nobody can log in with it.
+
+**At work:** give people their own account and an SSH key, not a shared login. With a shared one, the log only ever says that "admin" did it.
+'''
 prompt = "Create a user called `maria` with a home folder and `/bin/bash` as the shell."
 hints = ["You need root, so start with `sudo`.", "`sudo useradd -m -s /bin/bash maria`"]
 setup = "userdel -r maria 2>/dev/null; groupdel maria 2>/dev/null; true"
@@ -87,6 +182,23 @@ explain = "The new line is in `/etc/passwd`. The account has no password yet, so
 [[lessons.exercises]]
 id = "shared-group"
 title = "Give a team access"
+teach = '''
+To give a team access, don't change rights person by person. Make a group, give the group the rights, and put people in it.
+
+```
+$ sudo groupadd dba
+$ sudo usermod -aG dba ana
+$ id ana
+uid=1001(ana) gid=1001(ana) groups=1001(ana),4(adm),1005(dba)
+```
+
+- `-G` sets the list of extra groups
+- `-a` means **add**. Without it, the list is replaced and every other membership is gone.
+
+People who are logged in keep their old groups until they log in again.
+
+**At work:** `usermod -G docker ana` without the `-a` has removed many admins from the `sudo` group, and locked them out of their own server. Keep a second session open while you change your own account. Also know that the `docker` group gives you root in practice.
+'''
 prompt = "Create a group `webteam`, and add the existing user `deploy` to it **without** removing `deploy` from the `ops` group."
 hints = ["Two commands: `groupadd`, then `usermod`.", "`sudo groupadd webteam` and `sudo usermod -aG webteam deploy`"]
 setup = '''userdel -r deploy 2>/dev/null; groupdel webteam 2>/dev/null; groupdel deploy 2>/dev/null; groupadd -f ops; useradd -m -G ops deploy'''
@@ -98,6 +210,25 @@ explain = "Group changes apply at the next login. If a user says it isn't workin
 [[lessons.exercises]]
 id = "setgid-share"
 title = "Build a shared folder"
+teach = '''
+In a shared folder, a new file normally belongs to its creator's own group, so colleagues can't edit it. The **setgid** bit on a folder changes that: new files get the **folder's** group.
+
+```
+$ sudo chown root:dev /srv/code
+$ sudo chmod 2750 /srv/code
+$ ls -ld /srv/code
+drwxr-s--- 2 root dev 4096 Jan  4 11:20 /srv/code
+```
+
+- `chown USER:GROUP` sets the owner and the group
+- The extra digit in front, `2`, is setgid
+- It shows as an `s` where the group's `x` would be
+- `ls -ld` shows the folder itself, not what is in it
+
+The other three digits are as usual. Here the group may look, but not write.
+
+**At work:** "I can see the file, but I can't save it" in a team folder usually means the setgid bit is missing. It only works for **new** files. Fix the existing ones with `chgrp -R`.
+'''
 prompt = '''Set up `/srv/share` so that:
 
 - it belongs to user `root` and group `ops`
@@ -124,6 +255,24 @@ Three more things decide access:
 [[lessons.exercises]]
 id = "find-setuid"
 title = "Audit setuid programs"
+teach = '''
+Some programs need more rights than the person who starts them. `passwd` must write to a file that only root may touch. The **setuid** bit solves that: the program runs as its **owner**, whoever starts it.
+
+```
+$ ls -l /usr/bin/passwd
+-rwsr-xr-x 1 root root 64152 /usr/bin/passwd
+```
+
+The `s` in the place of the owner's `x` is the setuid bit. Its number is `4000`. `find` can search for it:
+
+```
+$ find /usr/sbin -perm -4000
+```
+
+The dash in `-4000` means "at least this bit". Without the dash, it would look for files with exactly that mode and nothing else.
+
+**At work:** a mistake in a setuid program gives any user root, so attackers look for these first, and some leave one behind as a back door. Save the list of a fresh server, and compare it later.
+'''
 prompt = "List every setuid file under `/usr/bin`. This is a standard security check on any server."
 tools = ["find FOLDER -perm -4000"]
 hints = ["`find` has a `-perm` test, and setuid is 4000.", "`find /usr/bin -perm -4000`"]
@@ -135,6 +284,26 @@ explain = "Every file listed runs as root no matter who starts it. An entry you 
 [[lessons.exercises]]
 id = "umask-private"
 title = "Private by default"
+teach = '''
+Where do the permissions of a new file come from? A new file could get `666` and a new folder `777`. The **umask** takes some of that away:
+
+```
+$ umask
+0022
+$ touch a.txt
+$ ls -l a.txt
+-rw-r--r-- 1 ana ana 0 Jan  4 11:30 a.txt
+```
+
+Each digit says what to **remove** for owner, group and others. `2` is write, so `022` leaves others with read access. `7` removes everything.
+
+- `027`: the group may read, and others get nothing
+- `077`: only the owner gets anything
+
+It works only for new files, and only in this shell and what you start from it.
+
+**At work:** a script dumps a database and the dump is readable by everyone on the server. Set a strict `umask` at the top of the script, and the file is private from the first byte.
+'''
 prompt = "In your shell, set the umask so new files are readable and writable by you **only**. Then create `~/private.txt` with `touch`."
 tools = ["umask 077"]
 hints = ["Files start from 666. Take away everything for group and others.", "`umask 077` and then `touch ~/private.txt`"]
@@ -147,6 +316,30 @@ explain = "The umask belongs to this shell only. Run `umask 022` to put back the
 [[lessons.exercises]]
 id = "acl-one-user"
 title = "Let in one more person"
+teach = '''
+A file has one owner and one group. What if one more person needs access? An **ACL** adds a rule for just that person:
+
+```
+$ sudo setfacl -m u:ana:rw /srv/plan.txt
+$ getfacl /srv/plan.txt
+# file: srv/plan.txt
+# owner: root
+# group: root
+user::rw-
+user:ana:rw-
+group::r--
+mask::rw-
+other::---
+```
+
+- `-m` modifies, or adds, a rule
+- `u:ana:rw` is user, name, rights. Use `g:` for a group.
+- `-x u:ana` takes the rule away again
+
+In `ls -l`, a `+` after the permissions tells you that there are extra rules.
+
+**At work:** good for one exception. If you need it for a third person, make a group instead. ACLs are easy to forget, and some backup and copy tools drop them without a word.
+'''
 prompt = "`/srv/report.txt` is `640 root:root`. Let the user `deploy` read it, without changing its owner, group or the access of others."
 tools = ["sudo setfacl -m u:NAME:r FILE"]
 hints = ["`setfacl -m u:NAME:PERMS FILE`", "`sudo setfacl -m u:deploy:r /srv/report.txt`"]

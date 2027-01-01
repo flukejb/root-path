@@ -138,7 +138,7 @@ main.work.with-outline > .outline { display: block; }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--act); margin-left: 6px; vertical-align: 2px; }
 .scroll { overflow: auto; padding: 20px 28px 28px; }
 .scroll p, .scroll pre { margin: 0 0 12px; }
-.prompt { font-size: 17px; } .prompt ul, .fold ul, .fold ol { list-style: disc; padding-left: 20px; margin-bottom: 12px; } .fold li, .prompt li { margin: 5px 0; }
+.prompt { font-size: 17px; } .prompt ul { list-style: disc; padding-left: 20px; margin-bottom: 12px; } .prompt li { margin: 5px 0; }
 code { font-family: var(--mono); font-size: .88em; background: var(--raised); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere; }
 code.short { white-space: nowrap; }
 pre { background: var(--raised); border-radius: 8px; padding: 12px 14px; overflow-x: auto; line-height: 1.5; }
@@ -159,8 +159,6 @@ input, textarea { font: 400 16px/1.5 var(--mono); color: var(--text); background
 .say code { background: color-mix(in srgb, currentColor 12%, transparent); }
 .hints li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; margin: 8px 0; }
 .hints li > :last-child { margin-bottom: 0; }
-.fold { border-top: 1px solid var(--line); margin-top: 22px; }
-.fold > summary { cursor: pointer; padding: 14px 0; font-weight: 600; }
 #notes { min-height: 240px; resize: vertical; font-family: inherit; display: block; margin-bottom: 8px; }
 .saved { font-size: 14px; color: var(--soft); }
 .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
@@ -186,7 +184,9 @@ main.learn:not(.live) > .machine, main:not(.learn) > .stage, main.live > .stage,
 .guide .commands > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; } .guide .commands dd { margin: 0; }
 .toGuide { color: #c5c9d5; font-size: 15px; text-decoration: none; margin-left: auto; } .toGuide:hover { color: #fff; text-decoration: underline; }
 .wide { display: block; text-align: center; margin-bottom: 24px; }
-.sheet-head .aim { margin: 6px 0 0; font-size: 15px; } .sheet-head .aim strong { font-weight: 600; color: var(--text); }
+.pane .teach { font-size: 17px; } .pane .teach ul { list-style: disc; padding-left: 20px; } .pane .teach pre { font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.teach .work { border-left: 3px solid var(--good); padding: 2px 0 2px 16px; }
+.turn { font-size: 20px; margin: 26px 0 8px; padding-top: 22px; border-top: 1px solid var(--line); }
 .lesson-link .name { font-weight: 600; } .lesson-link .tick { border-radius: 6px; }
 .stage { min-width: 0; min-height: 0; background: var(--term); color: #e4e6ee; }
 .demo { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto auto auto; }

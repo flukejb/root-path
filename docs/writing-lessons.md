@@ -29,6 +29,10 @@ quiz = [
 - Add `fails = true` to a demo step that is meant to fail.
 - If you change the order of the course, raise `ORDER` in `server/store.py`. The course then opens at the first unfinished step, and finished exercises stay finished.
 
+## Teaching on the exercise page
+
+Each exercise in `content/` also needs a `teach` text. It is shown above the task and explains what to know before you do it: the idea, an example with its output, and a paragraph that starts with `**At work:**`. Use another example than the one in the task, so that it doesn't give the answer away, and check the output on the practice machine.
+
 ## Test
 
 This checks that everything is taught before it is needed. It needs no practice machine:

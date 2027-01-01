@@ -8,7 +8,7 @@ from .config import CONTENT_DIR
 SLUG = re.compile(r"^[a-z0-9-]+$")
 EXERCISE_KEYS = {
     "id", "title", "prompt", "hints", "setup", "ran", "any_exit", "check",
-    "answer", "accept", "replies", "goals", "tools", "solution", "explain",
+    "answer", "accept", "replies", "goals", "tools", "solution", "explain", "teach",
 }
 
 
@@ -37,7 +37,7 @@ def load(directory=CONTENT_DIR):
                     raise CourseError(f"{where}: id missing, malformed or reused")
                 if not {"ran", "check", "answer", "accept", "goals"} & set(ex):
                     raise CourseError(f"{where}: nothing to check")
-                for key in ("title", "prompt", "solution", "explain"):
+                for key in ("title", "teach", "prompt", "solution", "explain"):
                     if not ex.get(key):
                         raise CourseError(f"{where}: missing {key}")
                 if "ran" in ex:
@@ -129,6 +129,7 @@ def public(levels):
                     "exercises": [
                         {
                             "id": ex["id"], "title": ex["title"], "prompt": ex["prompt"].strip(),
+                            "teach": ex["teach"].strip(),
                             "hints": ex.get("hints", []), "tools": ex.get("tools", []), "answer": wants_answer(ex),
                             "goals": [goal["text"] for goal in ex.get("goals", [])],
                         }

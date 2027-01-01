@@ -17,6 +17,23 @@ The shell expands braces before the command starts, so `echo {a,b}/{1,2}` prints
 [[lessons.exercises]]
 id = "env-tree"
 title = "Three environments, one command"
+teach = '''
+The shell rewrites your line **before** the command starts. With braces, it turns one word into many:
+
+```
+$ echo {web,api}/{logs,tmp}
+web/logs web/tmp api/logs api/tmp
+```
+
+`echo` only prints its arguments, so it is a safe way to preview what another command would get. Two commands to use this with:
+
+- `mkdir -p a/b/c` makes a folder and every missing folder above it. Running it again is not an error.
+- `touch FILE` makes an empty file, or updates the date of one that exists
+
+Don't put a space after a comma. `{web, api}` is no longer a brace pattern, and you get folders with odd names.
+
+**At work:** a setup script gets run again after it fails halfway. `mkdir -p` makes that safe, and plain `mkdir` stops with "File exists".
+'''
 prompt = "Set up the folders for a new service called `shop`. Every environment needs the same layout. Brace expansion does each step in a single command."
 tools = ["mkdir -p", "touch", "echo {a,b}/{1,2}"]
 hints = ["`echo ~/shop/{dev,qa}/{config,logs}` previews what the shell makes of the braces.", "`mkdir -p ~/shop/{dev,qa,prod}/{config,logs}`", "`touch ~/shop/{dev,qa,prod}/config/app.env`"]
@@ -32,6 +49,25 @@ explain = "The shell expands the braces before `mkdir` starts, so `mkdir` just s
 [[lessons.exercises]]
 id = "faithful-copy"
 title = "A backup you can restore from"
+teach = '''
+`cp -r` copies folders, but the copies are **new** files: today's date, and your own user as the owner. `cp -a` (archive) keeps what the original had:
+
+```
+$ ls -l site.conf
+-rw-r----- 1 app app 902 Nov 12 09:30 site.conf
+$ cp site.conf plain.conf
+$ cp -a site.conf kept.conf
+$ ls -l plain.conf kept.conf
+-rw-r----- 1 app app 902 Nov 12 09:30 kept.conf
+-rw-r----- 1 app app 902 Jan  4 10:15 plain.conf
+```
+
+It keeps dates, permissions and links. Owners are kept too, but only when root makes the copy.
+
+Watch the target. If `backup` already exists as a folder, `cp -a app backup` creates `backup/app` inside it.
+
+**At work:** a service won't start after a restore, though every file is there. The contents were saved and the owners weren't. Use `sudo cp -a` for anything a service owns.
+'''
 prompt = "You are about to change `~/app`. Copy the whole folder to `~/app.bak` first, so that you could put it back and nobody would notice the difference."
 tools = ["cp -a FROM TO"]
 hints = ["`cp -r` copies the contents, but the times are new.", "`cp` has one option that means archive. Look for it in `cp --help`.", "`cp -a ~/app ~/app.bak`. If `~/app.bak` already exists, remove it first, or the copy lands inside it."]
@@ -47,6 +83,20 @@ explain = "A plain `cp -r` gives every file today's date. `-a` keeps what matter
 [[lessons.exercises]]
 id = "rotate-by-hand"
 title = "Rotate a log by hand"
+teach = '''
+`mv` does two jobs. It moves a file, and it is also how you rename one. It **overwrites** the target without asking, so when names shift along, start at the far end:
+
+```
+$ mv report.2 report.3
+$ mv report.1 report.2
+```
+
+The other way round, `report.1` would land on top of `report.2`, and that file would be gone. `mv -n` refuses to overwrite, and `mv -i` asks first.
+
+A rename doesn't touch the data. A program that has the file open keeps writing to it under its new name.
+
+**At work:** you move a huge log away, and the new one stays empty while the old one keeps growing. That is the open file at work. The service has to be told to open its log again, which is why log rotation usually ends with a reload.
+'''
 prompt = "`~/logs/app.log` has grown too big. Keep the history and start an empty log. The order of your commands matters, because `mv` overwrites without asking."
 tools = ["mv FROM TO", "touch FILE"]
 hints = ["Start with the oldest file: move `app.log.1` out of the way first.", "`mv ~/logs/app.log.1 ~/logs/app.log.2`, then `mv ~/logs/app.log ~/logs/app.log.1`", "`touch ~/logs/app.log` makes the new one."]
@@ -75,6 +125,26 @@ Spaces separate arguments, so quote names that contain them.
 [[lessons.exercises]]
 id = "glob-exact"
 title = "Delete nine, keep the rest"
+teach = '''
+`rm` has no recycle bin, so the pattern has to be right the first time. The shell turns these into file names before `rm` starts:
+
+- `*` is any text, even none
+- `?` is exactly one character
+- `[0-9]` is one character from a set
+
+```
+$ ls
+img1.png  img2.png  img10.png  img11.png
+$ ls img?.png
+img1.png  img2.png
+$ ls img*.png
+img1.png  img2.png  img10.png  img11.png
+```
+
+Run the pattern with `ls` first. It shows exactly what `rm` would get. Then press the up arrow and change only the command.
+
+**At work:** the classic accident is one space too many. `rm *.tmp` removes the temporary files. `rm * .tmp` removes everything.
+'''
 prompt = "`~/dumps` holds `core.1` to `core.24`. The single-digit ones, `core.1` to `core.9`, are safe to delete. Remove those with one pattern and keep everything else."
 tools = ["ls PATTERN", "rm PATTERN"]
 hints = ["`core.*` matches too much. You want exactly one character after the dot.", "`ls ~/dumps/core.?` shows what would go."]
@@ -89,6 +159,22 @@ explain = "The shell turns the pattern into file names before `rm` runs, so `ls`
 [[lessons.exercises]]
 id = "hostile-names"
 title = "Files that fight back"
+teach = '''
+A command only sees a list of words. Two kinds of names confuse that list.
+
+**A space** splits one name into two. Quotes keep it together:
+
+```
+$ rm my report.txt
+rm: cannot remove 'my': No such file or directory
+rm: cannot remove 'report.txt': No such file or directory
+$ rm "my report.txt"
+```
+
+**A leading dash** makes a name look like an option. Put a path in front, so the word no longer starts with a dash, as in `rm ./-v`. Or write `--`, which means "no more options": `rm -- -v`.
+
+**At work:** scripts break on this all the time. `rm $file` works for years, until somebody uploads a file with a space in its name. Always write `"$file"`, with the quotes.
+'''
 prompt = "A broken script left two badly named files in `~/odd`. Get rid of both, and touch nothing else."
 tools = ["ls ~/odd", "rm \"a file\""]
 hints = ["Quote a name with a space: `\"old notes.txt\"`.", "`rm` thinks `-rf` is an option. Give it a path that doesn't start with a dash.", "`rm ~/odd/-rf ~/odd/\"old notes.txt\"`"]
@@ -113,6 +199,21 @@ A file's name is only a pointer to an **inode**, the record that holds its data 
 [[lessons.exercises]]
 id = "switch-release"
 title = "Switch the live release"
+teach = '''
+A symbolic link lets one fixed path lead to different places over time. The web server reads `/srv/shop/live`, and you decide what that means:
+
+```
+$ ln -s /srv/shop/2026-11 /srv/shop/live
+$ ls -l /srv/shop/live
+lrwxrwxrwx 1 root root 17 Jan  4 10:20 /srv/shop/live -> /srv/shop/2026-11
+```
+
+The order is **target first**, then the name of the link. It is the same order as `cp`: what exists, then what you want to make.
+
+`ln -s` won't replace a link that is already there, so remove the old one first. `rm LINK` removes only the link and never what it points to. Leave out the slash at the end.
+
+**At work:** this makes a rollback take a second, because the old version is still on disk. Link to full paths. A relative target is read from the folder the **link** is in, not from where you are.
+'''
 prompt = "`~/deploy/current` is a link to `v1`, and the web server serves whatever it points to. Make it point to `~/deploy/v2`, and leave `v1` alone so you can roll back."
 tools = ["ls -l", "rm LINK", "ln -s TARGET LINK"]
 hints = ["`ls -l ~/deploy` shows where the link points now.", "Remove the link first: `rm ~/deploy/current`. That deletes only the link, not the folder.", "Then make a new one: `ln -s ~/deploy/v2 ~/deploy/current`"]
@@ -127,6 +228,27 @@ explain = "Many deployment tools work this way, and a rollback is the same thing
 [[lessons.exercises]]
 id = "find-twin"
 title = "The file with a second name"
+teach = '''
+A file name is only a label. The data belongs to an **inode**, a numbered record, and several names can point to the same one. Those are **hard links**:
+
+```
+$ ln notes.txt same.txt
+$ ls -li notes.txt same.txt
+131 -rw-r--r-- 2 ana ana 40 Jan  4 10:22 notes.txt
+131 -rw-r--r-- 2 ana ana 40 Jan  4 10:22 same.txt
+```
+
+- `-i` adds the inode number. The same number means the same file.
+- The `2` after the permissions is the link count, the number of names
+
+To find the other names, let `find` compare files for you:
+
+```
+$ find /home/ana -samefile notes.txt
+```
+
+**At work:** you delete a large file and the disk stays just as full. Another name still holds the data. Some backup tools use hard links on purpose, to keep many full copies in little space.
+'''
 prompt = "`~/ledger.txt` is supposed to be confidential, but `ls -l` shows a link count of 2, so the same file has another name. It is somewhere below `~/vault`. What is the full path?"
 tools = ["ls -li FILE", "find FOLDER -samefile FILE"]
 hints = ["`ls -li` shows the inode number, which both names share.", "`find ~/vault -samefile FILE` compares inodes for you.", "`find ~/vault -samefile ~/ledger.txt`"]
@@ -146,6 +268,25 @@ intro = '''
 [[lessons.exercises]]
 id = "vi-rescue"
 title = "Only vi is installed"
+teach = '''
+`vi` is on practically every server, including rescue systems with nothing else. It has two modes, and that is the whole secret:
+
+- In **normal** mode, keys are commands. You start here.
+- In **insert** mode, keys type text
+
+What you need to survive:
+
+- `i` starts inserting, and `Esc` brings you back to normal mode
+- `x` deletes one character, and `dd` a whole line
+- `/word` and Enter jumps to a word
+- `u` undoes
+- `:wq` and Enter saves and quits
+- `:q!` and Enter quits **without** saving
+
+Lost? Press `Esc` twice, then type `:q!`. Nothing is changed and you can start again.
+
+**At work:** `git commit`, `crontab -e` and `visudo` may all drop you into `vi`. To choose another editor for your shell, run `export EDITOR=nano`.
+'''
 prompt = "Pretend this is a rescue system with no `nano`. In `~/app.ini`, the log level is `debug`, which fills the disk. Change it to `info` using `vi`, and leave the rest alone."
 tools = ["vi FILE", "i", "Esc", ":wq"]
 hints = ["`vi ~/app.ini` opens it. Move with the arrow keys and press `i` to start typing.", "Press `Esc` when you are done, then type `:wq` and Enter.", "If it goes wrong, press `Esc`, type `:q!` and Enter, and start again."]
@@ -159,6 +300,25 @@ explain = "`cw` is a quicker way: put the cursor on `debug`, type `cw`, then the
 [[lessons.exercises]]
 id = "edit-with-backup"
 title = "Change it, but keep a way back"
+teach = '''
+A safe change to a system file has three steps: copy, edit, compare.
+
+```
+$ sudo cp -a /etc/app.conf /etc/app.conf.bak
+$ sudo nano /etc/app.conf
+$ diff /etc/app.conf.bak /etc/app.conf
+3c3
+< timeout = 30
+---
+> timeout = 60
+```
+
+`diff` shows only what is different. `<` is the old line and `>` is the new one. `3c3` means that line 3 was changed. If more lines show up than you meant to change, you caught a mistake before the service did.
+
+In `nano`, Ctrl+O and Enter saves, and Ctrl+X leaves.
+
+**At work:** some programs read **every** file in a `conf.d` folder, a `.bak` too. There, keep your copy in another folder.
+'''
 prompt = "`/etc/orders.conf` belongs to root. Change `pool = 5` to `pool = 20`, and keep the original next to it as `/etc/orders.conf.bak`."
 tools = ["sudo cp -a FILE FILE.bak", "sudo nano FILE", "diff"]
 hints = ["Copy first: `sudo cp -a /etc/orders.conf /etc/orders.conf.bak`", "Then `sudo nano /etc/orders.conf`. Save with Ctrl+O and Enter, leave with Ctrl+X.", "`diff /etc/orders.conf.bak /etc/orders.conf` should show only that line."]
